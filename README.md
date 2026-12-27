@@ -2,6 +2,8 @@
 
 [Open the editor](https://gokayfem.github.io/castle-editor/) · [Build and deployment history](https://github.com/gokayfem/castle-editor/actions/workflows/pages.yml)
 
+[![Crown Harbour in the castle editor with the toolbar and style gallery visible](docs/crown-harbour.jpg)](https://gokayfem.github.io/castle-editor/)
+
 Pick a part, point at the castle, and the editor works out the fit, previews it, and adds or carves it when you click. One castle, forty styles.
 
 Choose **Start from → Crown Harbour** to explore the island from the release film. Select a tower to resize it, use Land to reshape the coast, or switch styles to see the same castle in a different setting. Undo returns to your previous castle.
