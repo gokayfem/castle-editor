@@ -63,7 +63,10 @@ export class Engine {
     }
   }
   /** Compile without stalling the page (KHR_parallel_shader_compile where available). */
-  async warm(st) { this.materials(st); const s = new THREE.Scene(), g = this.warmGeo ||= new THREE.BoxGeometry(1, 1, 1); for (const m of [st._mat, st._depth, st._sky, st._envm, st._fin, st._ins, ...(st._glass || [])]) s.add(new THREE.Mesh(g, m)); try { await this.r.compileAsync(s, this.cam); } catch { /* compiled on first use instead */ } }
+  async warm(st) {
+    this.warmed ||= new WeakSet();
+    if (this.warmed.has(st)) return;
+    this.materials(st); const s = new THREE.Scene(), g = this.warmGeo ||= new THREE.BoxGeometry(1, 1, 1); for (const m of [st._mat, st._depth, st._sky, st._envm, st._fin, st._ins, ...(st._glass || [])]) s.add(new THREE.Mesh(g, m)); try { await this.r.compileAsync(s, this.cam); this.warmed.add(st); } catch { /* compiled on first use instead */ } }
   setStyle(st) {
     this.style = st; this.materials(st); const U = this.U;
     const s = st.sun, az = s.az * Math.PI / 180, el = s.el * Math.PI / 180;
@@ -71,7 +74,7 @@ export class Engine {
     this.aimSun();
     this.blit(st._envm, this.envRT);
     if (!this.skyMesh) { this.skyMesh = new THREE.Mesh(fsTri); this.skyMesh.frustumCulled = false; this.skyMesh.renderOrder = 10; this.scene.add(this.skyMesh); }
-    this.skyMesh.material = st._sky; this.shadowDirty = true; this.sizeKey = '';
+    this.skyMesh.material = st._sky; this.shadowDirty = true;
   }
   postU() { return { uRes: u(new THREE.Vector2()), uTime: this.U.uTime, uFocus: this.U.uFocus, tCol: u(null), tNor: u(null), tId: u(null), tTen: u(null), tRaw: u(null), tNoise: this.U.tNoise, tGrain: this.U.tGrain, uS: u(1), uCam: this.U.uCam, uSun: this.U.uSun, uIVP: this.U.uIVP, uView: this.U.uView }; }
   mesh(geo, o = {}) {
@@ -90,7 +93,8 @@ export class Engine {
   resize(w, h, dpr = 1) {
     this.w = w; this.h = h; const px = this.style?.post?.pixel, full = Math.min(dpr, Math.sqrt(this.maxPx / (w * h))) * this.scale;
     let W, H; if (px) { H = px; W = Math.round(px * w / h); } else { W = Math.max(64, Math.round(w * full)); H = Math.max(64, Math.round(h * full)); }
-    const ow = Math.round(w * Math.min(dpr, 2)), oh = Math.round(h * Math.min(dpr, 2)), key = [W, H, ow, oh, this.style?.id, this.samples].join(); if (key === this.sizeKey) return; this.sizeKey = key;
+    // Styles with the same target layout can reuse the full postprocessing chain.
+    const ow = Math.round(w * Math.min(dpr, 2)), oh = Math.round(h * Math.min(dpr, 2)), key = [W, H, ow, oh, !!px, !!this.style?.post?.dof, this.samples].join(); if (key === this.sizeKey) return; this.sizeKey = key;
     this.r.setPixelRatio(1); this.r.setSize(ow, oh, false); this.W = W; this.H = H; this.ow = ow; this.oh = oh;
     for (const k in this.RT) this.RT[k].dispose(); const rt = (a, b, o = {}) => new THREE.WebGLRenderTarget(Math.max(1, a | 0), Math.max(1, b | 0), { type: HF, depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, ...o });
     const R = this.RT = {}, p = this.style.post || {};
@@ -141,6 +145,7 @@ export class Engine {
     let cur = RT.L; if (p.paint || p.tensor) { this.pass('ten', PG.TENSOR, { tCol: cur.texture }, RT.T); const q = p.tensorBlur ?? 1.4; this.pass('blur', PG.BLUR, { tCol: RT.T.texture, uDir: new THREE.Vector2(q / RT.T.width, 0) }, RT.T2); this.pass('blur', PG.BLUR, { tCol: RT.T2.texture, uDir: new THREE.Vector2(0, q / RT.T.height) }, RT.T); }
     if (p.paint) { const d = p.paint, k = this.H / 900; this.pass('paint', PG.PAINT, { tCol: cur.texture, tTen: RT.T.texture, uRad: (d.r ?? 5) * k, uStretch: d.stretch ?? 1.2, uSharp: d.sharp ?? 180 }, RT.K); cur = RT.K; }
     const F = st._fin.uniforms; F.tCol.value = cur.texture; F.tRaw.value = RT.L.texture; F.tNor.value = gn; F.tId.value = gi; F.tTen.value = RT.T.texture; F.uS.value = this.H / 900; F.uRes.value.set(this.W, this.H); this.blit(st._fin, RT.F);
+    if (this.prev && this.wipe >= 1) { this.prev.dispose(); this.prev = null; }
     if (this.wipe < 1) this.wipe = Math.min(1, this.wipe + dt / 1.1); this.pass('out', PG.OUT, { tCol: RT.F.texture, tPrev: this.prev?.texture || null, uFx: p.pixel || p.fxaa === false ? 0 : 1, uWipe: this.wipe, uPix: p.pixel ? 2 : 0, uOut: new THREE.Vector2(this.w, this.h), uSrc: new THREE.Vector2(this.W, this.H) }, target);
   }
 }

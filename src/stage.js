@@ -5,17 +5,43 @@ import { partsOf, planFor, buildArrays } from './parts-list.js';
 
 const f2 = x => Math.round(x * 100) / 100;
 class Builder { // latest-wins queue around one worker
-  constructor(url, done) { this.w = new Worker(url); this.w.onmessage = e => { const j = this.busy; this.busy = null; done(e.data, j); if (this.next) { const n = this.next; this.next = null; this.send(n); } }; this.w.onerror = e => { e.preventDefault?.(); this.dead = true; this.busy = null; }; }
-  send(j) { if (this.busy) { this.next = j; return; } this.busy = j; this.w.postMessage({ job: j.job, style: j.style, state: j.state, keys: j.keys }); }
+  constructor(url, stage) {
+    this.stage = stage;
+    this.w = new Worker(url);
+    this.w.onmessage = e => {
+      const job = this.busy, queued = this.next;
+      this.busy = this.next = null;
+      stage.arrived(e.data, job);
+      // The callback may already have requested a newer preview.
+      if (queued && !this.busy) this.send(queued);
+    };
+    this.w.onerror = e => {
+      e.preventDefault?.();
+      this.dead = true;
+      const job = this.busy, queued = this.next;
+      this.busy = this.next = null;
+      job?.then?.();
+      queued?.then?.();
+    };
+  }
+  send(j) {
+    if (this.busy) { this.next = j; return; }
+    // The other worker can request the same mesh while this worker is busy.
+    const cache = this.stage.caches.get(j.style);
+    const keys = [...new Set(j.keys)].filter(k => !cache?.has(k));
+    if (!keys.length) { j.then?.(); return; }
+    this.busy = j;
+    this.w.postMessage({ job: j.job, style: j.style, state: j.state, keys });
+  }
 }
 export class Stage {
   constructor(eng, workerUrl) {
     this.e = eng; this.caches = new Map(); this.live = new Map(); this.ghost = new Map(); this.chips = []; this.jobs = 0; this.waits = [];
-    if (workerUrl) try { const d = (m, j) => this.arrived(m, j); this.fast = new Builder(workerUrl, d); this.slow = new Builder(workerUrl, d); } catch { this.fast = this.slow = null; }
+    if (workerUrl) try { this.fast = new Builder(workerUrl, this); this.slow = new Builder(workerUrl, this); } catch { this.fast = this.slow = null; }
   }
   get async() { return this.fast && !this.fast.dead && !this.slow.dead; }
   cacheOf(id) { let c = this.caches.get(id); if (!c) { this.caches.set(id, c = new Map()); if (this.caches.size > 3) for (const [k, v] of this.caches) { if (k === id || k === this.st?.id) continue; for (const g of v.values()) g.dispose(); this.caches.delete(k); break; } } return c; }
-  setStyle(st) { for (const m of [...this.live.values(), ...this.ghost.values(), ...this.chips.map(c => c.m)]) m.parent?.remove(m); this.live.clear(); this.ghost.clear(); this.chips = []; this.st = st; this.geo = this.cacheOf(st.id); this.stone = null; this.e.water = null; this.e.setStyle(st); }
+  setStyle(st) { for (const m of [...this.live.values(), ...this.ghost.values(), ...this.chips.map(c => c.m)]) m.parent?.remove(m); this.live.clear(); this.ghost.clear(); this.chips = []; this.st = st; this.geo = this.cacheOf(st.id); this.stone?.dispose(); this.stone = null; this.e.water = null; this.e.setStyle(st); }
   plan(state) { return planFor(this.st, state); }
   store(cache, key, a) { if (cache.has(key)) return cache.get(key); const g = new THREE.BufferGeometry(); for (const [k, n] of [['position', 3], ['normal', 3], ['aLoc', 3], ['aDat', 4]]) g.setAttribute(k, new THREE.BufferAttribute(a[k], n)); g.setIndex(new THREE.BufferAttribute(a.index, 1)); if (a.solid !== undefined) { const n = a.index.length; g.addGroup(0, a.solid, 0); g.addGroup(a.solid, n - a.solid, 1); g.addGroup(a.solid, n - a.solid, 2); } g.computeBoundingSphere(); cache.set(key, g); return g; }
   /** Geometry now, building on this thread if it has to. */
@@ -23,7 +49,21 @@ export class Stage {
   prune() { if (this.geo.size < 120) return; const used = new Set([...this.live.values(), ...this.ghost.values()].map(m => m.geometry)); for (const [k, g] of this.geo) { if (used.has(g)) continue; g.dispose(); this.geo.delete(k); if (this.geo.size < 80) break; } }
   arrived(m, j) { if (m.error) console.warn(m.error); const c = this.cacheOf(m.style); for (const [k, a] of m.out) this.store(c, k, a); j.then?.(m); }
   /** Build every part of `state` for another style in the background. */
-  prepare(st, state) { const c = this.cacheOf(st.id), P = partsOf(st, planFor(st, state)).filter(p => !c.has(p.key)); if (!P.length || !this.async) return Promise.resolve(); const run = (w, keys) => keys.length ? new Promise(r => { const go = () => w.busy ? setTimeout(go, 15) : w.send({ job: ++this.jobs, style: st.id, state, keys, then: r }); go(); }) : null; return Promise.all([run(this.fast, P.filter(p => !p.slow).map(p => p.key)), run(this.slow, P.filter(p => p.slow).map(p => p.key))]); }
+  prepare(st, state, wanted = () => true) {
+    if (!this.async) return Promise.resolve();
+    const cache = this.cacheOf(st.id);
+    const parts = partsOf(st, planFor(st, state)).filter(p => !cache.has(p.key));
+    const run = (worker, keys) => keys.length && new Promise(resolve => {
+      const go = () => {
+        if (!wanted() || !this.async) return resolve();
+        if (worker.busy) return setTimeout(go, 15);
+        worker.send({ job: ++this.jobs, style: st.id, state, keys, then: resolve });
+      };
+      go();
+    });
+    return Promise.all([run(this.fast, parts.filter(p => !p.slow).map(p => p.key)),
+      run(this.slow, parts.filter(p => p.slow).map(p => p.key))]);
+  }
 
   make(p, o) { const m = this.e.mesh(this.now(p), { shadow: !p.water && !p.spin, shore: p.shore, noCull: p.env, ...o }); m.matrixAutoUpdate = false; m.matrix.copy(p.m); m.matrixWorldNeedsUpdate = true; m.userData.part = p; (p.env ? this.e.env : this.e.castle).add(m); return m; }
   drop(map, k) { const m = map.get(k); m.parent.remove(m); map.delete(k); return m.userData.part.shore; }
@@ -78,5 +118,5 @@ export class Stage {
     for (const m of this.live.values()) { const d = m.userData; if (d.pop < 1) { d.pop = Math.min(1, d.pop + dt / .5); this.e.shadowDirty = true; } }
     if (this.chips.length) { this.e.shadowDirty = true; this.chips = this.chips.filter(c => { c.t += dt; c.v[1] -= 13 * dt; const p = c.m.position; p.x += c.v[0] * dt; p.y += c.v[1] * dt; p.z += c.v[2] * dt; c.m.rotation.x += c.w[0] * dt; c.m.rotation.z += c.w[1] * dt; c.m.scale.setScalar(c.s * Math.min(1, (1.1 - c.t) * 3)); if (c.t > 1.05) { c.m.parent?.remove(c.m); return false; } return true; }); }
   }
-  get moving() { return this.chips.length > 0 || [...this.live.values()].some(m => m.userData.pop < 1); }
+  get moving() { if (this.chips.length) return true; for (const m of this.live.values()) if (m.userData.pop < 1) return true; return false; }
 }

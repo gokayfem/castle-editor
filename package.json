@@ -6,7 +6,7 @@
   "scripts": {
     "build": "node build.mjs",
     "shot": "node tools/shot.mjs",
-    "test": "node tools/fuzz.mjs 3 --seed=1"
+    "test": "node --test tools/performance.test.mjs && node tools/fuzz.mjs 3 --seed=1"
   },
   "dependencies": {
     "@fontsource-variable/grenze-gotisch": "^6.0.0",

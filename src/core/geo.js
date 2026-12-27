@@ -306,7 +306,8 @@ export class Geo {
   }
   /** Append another accumulator's triangles through the current transform. */
   merge(g) { const b = this.count; for (let i = 0; i < g.count; i++) { const p = i * 3, d = i * 4; this.mat = g.D.a[d]; this.tint = g.D.a[d + 1]; this.v([g.P.a[p], g.P.a[p + 1], g.P.a[p + 2]], [g.N.a[p], g.N.a[p + 1], g.N.a[p + 2]], [g.L.a[p], g.L.a[p + 1], g.L.a[p + 2]], g.D.a[d + 2], g.D.a[d + 3]); } for (let i = 0; i < g.I.length; i += 3) this.tri(b + g.I[i], b + g.I[i + 1], b + g.I[i + 2]); return this; }
-  arrays() { return { position: this.P.done(), normal: this.N.done(), aLoc: this.L.done(), aDat: this.D.done(), index: new Uint32Array(this.I) }; }
+  // WebGL reserves 0xffff for primitive restart. Vertex IDs start at zero.
+  arrays() { return { position: this.P.done(), normal: this.N.done(), aLoc: this.L.done(), aDat: this.D.done(), index: this.count <= 65535 ? new Uint16Array(this.I) : new Uint32Array(this.I) }; }
 }
 
 export function spline(pts, sub = 4, closed = false) {

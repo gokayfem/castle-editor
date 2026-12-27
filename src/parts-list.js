@@ -31,7 +31,7 @@ export function partsOf(st, plan) {
 export function buildArrays(p, st) { const g = new Geo(); p.build(g); return st?.glass?.length ? seeThrough(g.arrays(), st.glass) : g.arrays(); }
 /** Move see-through triangles to the end of the index, so they can be drawn after everything else. */
 function seeThrough(a, names) {
-  const ids = new Set(names.map(k => MAT[k])), I = a.index, D = a.aDat, see = [], out = new Uint32Array(I.length); let n = 0;
+  const ids = new Set(names.map(k => MAT[k])), I = a.index, D = a.aDat, see = [], out = new I.constructor(I.length); let n = 0;
   for (let i = 0; i < I.length; i += 3) if (ids.has(Math.round(D[I[i] * 4]))) see.push(i); else { out[n] = I[i]; out[n + 1] = I[i + 1]; out[n + 2] = I[i + 2]; n += 3; }
   if (!see.length) return a; a.solid = n; for (const i of see) { out[n] = I[i]; out[n + 1] = I[i + 1]; out[n + 2] = I[i + 2]; n += 3; } a.index = out; return a;
 }

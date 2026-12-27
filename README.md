@@ -97,6 +97,7 @@ A style paints its own sky in `sky(rd, uv)`. `skyQ(uv)` gives world units on scr
 | `node tools/fuzz.mjs 40` | Tens of thousands of random edits, checking that every accepted one leaves a sound castle (`--build` also builds the geometry) |
 | `node tools/switch.mjs` | Switches through every style and edits in each |
 | `node tools/cost.mjs` | Build time, triangle count and bad vertices for every part |
+| `node tools/bench.mjs` | Builds Copper Works in Steampunk three times. Reports unique mesh build time, terrain time, index bytes and a geometry checksum. Optional arguments are scene JSON path, style number and run count. Set `CASTLE_SRC` to compare another source directory. |
 | `node tools/gpu.mjs` | Frame time per style |
 | `node tools/motion.mjs` | Compares frames 1/30 s apart to catch water or clouds that pop or flicker |
 | `node tools/chrome.mjs` | Screenshots the interface in each style |
