@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Castle editor</title>
+<meta name="claude:search" content="A real-time 3D castle editor. Pick a tower, wall, gate, bridge, window, chapel, keep or flying buttress, point where it goes, see the exact fit as a live preview, and click to add or carve it. Set height, width and elevation with handles or sliders. The whole scene restyles between 20 looks, from pixel art and papercraft to porcelain, stained manuscript, clay and storybook gouache. Similar to a sandbox castle builder or a miniature diorama maker.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<!--CSS-->
+</head>
+<body>
+<canvas id="c" tabindex="0" aria-label="Castle. Point to preview the selected part, click to place it, drag to turn the view."></canvas>
+<svg id="ov" aria-hidden="true"></svg>
+<header><h1>Castle editor</h1><p id="sname"></p></header>
+<div id="acts" role="group" aria-label="History and view">
+  <button id="undo" title="Undo (Z)" aria-label="Undo"><svg viewBox="0 0 24 24"><path d="M9 6 4.5 10.5 9 15M5 10.5h9a5 5 0 0 1 0 10h-3"/></svg></button>
+  <button id="redo" title="Redo (Shift Z)" aria-label="Redo"><svg viewBox="0 0 24 24"><path d="m15 6 4.5 4.5L15 15m4-4.5h-9a5 5 0 0 0 0 10h3"/></svg></button>
+  <button id="home" title="Reset view (0)" aria-label="Reset view"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+  <button id="new" aria-expanded="false" aria-controls="menu">Start from</button>
+  <div id="menu" hidden></div>
+</div>
+<nav id="styles" aria-label="Styles"></nav>
+<div id="grips"></div>
+<section id="props" aria-label="Size" hidden>
+  <div id="phead"><h2 id="ptitle"></h2><button id="reset" hidden>Reset</button></div>
+  <div id="kinds" role="radiogroup" aria-label="Kind" hidden></div>
+  <div id="rows"></div>
+  <div id="pact"><button id="rm" hidden>Remove</button><button id="done" hidden>Done</button></div>
+</section>
+<p id="hint"></p>
+<div id="dockwrap">
+  <div id="dock" role="radiogroup" aria-label="Parts"></div>
+</div>
+<div id="note" role="status" aria-live="polite" hidden></div>
+<div id="ok" hidden><button id="yes"></button><button id="no">Cancel</button></div>
+<div id="wait">Raising the first tower</div>
+<!--BUNDLE-->
+</body>
+</html>

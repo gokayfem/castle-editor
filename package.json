@@ -1,0 +1,18 @@
+{
+  "name": "castle-editor",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "shot": "node tools/shot.mjs",
+    "test": "node tools/fuzz.mjs 3 --seed=1"
+  },
+  "dependencies": {
+    "@fontsource-variable/grenze-gotisch": "^6.0.0",
+    "@fontsource/alegreya-sans": "^6.0.0",
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.60.0",
+    "three": "^0.188.0"
+  }
+}
