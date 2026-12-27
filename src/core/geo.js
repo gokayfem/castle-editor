@@ -155,14 +155,24 @@ export class Geo {
   box(w, h, d, o = {}) {
     const H = [w / 2, h / 2, d / 2], r = Math.min(o.r ?? .05, H[0] * .98, H[1] * .98, H[2] * .98), sd = o.seed ?? (this.seq++) * 1.37, J = o.jit ?? 0, tp = o.taper ?? 0;
     const L = o.loc || [0, 0, 0];
+    // Opposite faces share the same subdivisions. Keep the scratch point
+    // local to the box and pass fresh arrays to user-provided warp callbacks.
+    const grids = H.map((h, k) => {
+      const g = [-h, -h + r], extra = o.div?.[k] ?? 0;
+      for (let i = 1; i <= extra; i++) g.push(mix(-h + r, h - r, i / (extra + 1)));
+      g.push(h - r, h);
+      return g;
+    });
+    const p = [0, 0, 0];
     for (let ax = 0; ax < 3; ax++) for (const sg of [-1, 1]) {
       const a = (ax + 1) % 3, b = (ax + 2) % 3, base = this.count;
-      const mkg = k => { const g = [-H[k], -H[k] + r]; const extra = o.div?.[k] ?? 0; for (let i = 1; i <= extra; i++) g.push(mix(-H[k] + r, H[k] - r, i / (extra + 1))); g.push(H[k] - r, H[k]); return g; };
-      const ga = mkg(a), gb = mkg(b);
+      const ga = grids[a], gb = grids[b];
+      p[ax] = sg * H[ax];
       for (const y of gb) for (const x of ga) {
-        const p = []; p[ax] = sg * H[ax]; p[a] = x; p[b] = y;
-        const q = p.map((c, k) => clamp(c, -H[k] + r, H[k] - r)); let n = norm(sub(p, q));
-        const s = q.map((c, k) => c + n[k] * r);
+        p[a] = x; p[b] = y;
+        const qx = clamp(p[0], -H[0] + r, H[0] - r), qy = clamp(p[1], -H[1] + r, H[1] - r), qz = clamp(p[2], -H[2] + r, H[2] - r);
+        const n = norm([p[0] - qx, p[1] - qy, p[2] - qz]);
+        const s = [qx + n[0] * r, qy + n[1] * r, qz + n[2] * r];
         if (tp) { const k = 1 - tp * (s[1] / H[1] * .5 + .5); s[0] *= k; s[2] *= k; }
         if (o.arc) { s[1] += o.arc * (1 - (s[0] / H[0]) ** 2); }
         if (o.warp) o.warp(s, n);
@@ -262,7 +272,26 @@ export class Geo {
     for (let i = 0; i < Pl.length; i++) {
       const n = Pl[i], t = norm(cross(Math.abs(n[1]) < .9 ? [0, 1, 0] : [1, 0, 0], n)), b = cross(n, t), c = [n[0] * n[3], n[1] * n[3], n[2] * n[3]];
       let Q = [[-B, -B], [B, -B], [B, B], [-B, B]].map(([x, y]) => [0, 1, 2].map(k => c[k] + t[k] * x + b[k] * y));
-      for (let j = 0; j < Pl.length && Q.length; j++) { if (j === i) continue; const m = Pl[j], D = Q.map(q => dot(q, m) - m[3]), O = []; for (let k = 0; k < Q.length; k++) { const e = (k + 1) % Q.length; if (D[k] <= 0) O.push(Q[k]); if ((D[k] < 0 && D[e] > 0) || (D[k] > 0 && D[e] < 0)) { const s = D[k] / (D[k] - D[e]); O.push([0, 1, 2].map(z => mix(Q[k][z], Q[e][z], s))); } } Q = O; }
+      // Clip each edge once, carrying the signed distance to its endpoint
+      // into the next edge. Reuse the two polygon lists for all planes.
+      let out = [];
+      for (let j = 0; j < Pl.length && Q.length; j++) {
+        if (j === i) continue;
+        const m = Pl[j], first = dot(Q[0], m) - m[3];
+        let d = first;
+        out.length = 0;
+        for (let k = 0; k < Q.length; k++) {
+          const a = Q[k], b = Q[k + 1] || Q[0];
+          const next = k + 1 < Q.length ? dot(b, m) - m[3] : first;
+          if (d <= 0) out.push(a);
+          if ((d < 0 && next > 0) || (d > 0 && next < 0)) {
+            const t = d / (d - next);
+            out.push([mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)]);
+          }
+          d = next;
+        }
+        const old = Q; Q = out; out = old;
+      }
       const U = []; for (const q of Q) if (!U.length || len(sub(q, U[U.length - 1])) > .004) U.push(q); if (U.length > 2 && len(sub(U[0], U[U.length - 1])) < .004) U.pop(); if (U.length < 3) continue;
       F.push([U, n]); for (const q of U) { const k = key(q), a = VN.get(k) || [0, 0, 0]; for (let z = 0; z < 3; z++) a[z] += n[z]; VN.set(k, a); }
     }

@@ -38,9 +38,20 @@ function seeThrough(a, names) {
 
 /** Worker side: build the requested keys for one state and hand the buffers over. */
 export function serve(STYLES) {
+  // Compute culling bounds before transfer. This scans every vertex twice,
+  // so doing it when workers finish on the UI thread stalls large edits.
+  const scratch = new THREE.BufferGeometry();
   self.onmessage = e => {
     const { job, style, state, keys } = e.data, st = STYLES.find(s => s.id === style), want = new Set(keys), out = [], xfer = [];
-    let error; const fail = err => { error = String(err && err.stack || err); }, put = (k, a) => { out.push([k, a]); xfer.push(a.position.buffer, a.normal.buffer, a.aLoc.buffer, a.aDat.buffer, a.index.buffer); };
+    let error; const fail = err => { error = String(err && err.stack || err); }, put = (k, a) => {
+      scratch.setAttribute('position', new THREE.BufferAttribute(a.position, 3));
+      scratch.computeBoundingSphere();
+      const { center, radius } = scratch.boundingSphere;
+      a.bounds = [center.x, center.y, center.z, radius];
+      scratch.deleteAttribute('position');
+      out.push([k, a]);
+      xfer.push(a.position.buffer, a.normal.buffer, a.aLoc.buffer, a.aDat.buffer, a.index.buffer);
+    };
     try { for (const p of partsOf(st, planFor(st, state))) if (want.has(p.key)) { want.delete(p.key); let a; try { a = buildArrays(p, st); } catch (err) { fail(err); a = new Geo().arrays(); } put(p.key, a); } } catch (err) { fail(err); }
     for (const k of want) put(k, new Geo().arrays()); // never leave a part unanswered: the stage would ask for it again and again
     self.postMessage({ job, style, out, error }, xfer);

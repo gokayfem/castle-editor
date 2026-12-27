@@ -25,6 +25,12 @@ export function carve(g, spec) {
   const { u0, u1, v0, v1, w0, w1, wrap, map } = spec, r = spec.round ?? .06, fine = spec.fine ?? .07, step = spec.step ?? .4, vstep = spec.vstep ?? step;
   const pad = r + .12;
   const ops = (spec.openings || []).map(o => ({ ...o, poly: outline(o.shape, o.w, o.h, 16), r: o.round ?? r, x0: o.u - o.w / 2 - pad, x1: o.u + o.w / 2 + pad, y0: o.v - pad, y1: o.v + o.h + pad }));
+  for (const o of ops) {
+    o.left = Math.min(...o.poly.map(p => p[0]));
+    o.right = Math.max(...o.poly.map(p => p[0]));
+    o.bottom = Math.min(...o.poly.map(p => p[1]));
+    o.top = Math.max(...o.poly.map(p => p[1]));
+  }
   const spU = [...(spec.spansU || [])], spV = [...(spec.spansV || [])], L = u1 - u0;
   for (const o of ops) { spU.push([o.x0, o.x1, fine]); spV.push([o.y0, o.y1, fine]); if (wrap) { spU.push([o.x0 - L, o.x1 - L, fine]); spU.push([o.x0 + L, o.x1 + L, fine]); } }
   const e = r + .05; spV.push([v1 - r * 2, v1 + e, fine]);
@@ -40,13 +46,38 @@ export function carve(g, spec) {
     if (spec.extra) d = spec.extra(u, v, w, d);
     return d;
   };
+  // Projected vertices move off the grid. Index openings in wall coordinates
+  // and keep the exact inclusion test below, including the wrapped seam.
+  const cols = Math.ceil(L), rows = Math.ceil(v1 - v0);
+  const bins = ops.length >= 3 && cols * rows <= 8192 && cols > 0 && rows > 0
+    ? Array.from({ length: cols * rows }, () => []) : null;
+  if (bins) for (const o of ops) {
+    const low = Math.max(0, Math.floor(o.y0 - .300001 - v0));
+    const high = Math.min(rows - 1, Math.floor(o.y1 + .300001 - v0));
+    for (let i = 0; i < cols; i++) {
+      let dx = u0 + i + .5 - o.u;
+      if (wrap) dx -= Math.round(dx / L) * L;
+      if (Math.abs(dx) > o.w / 2 + pad + .800001) continue;
+      for (let j = low; j <= high; j++) bins[j * cols + i].push(o);
+    }
+  }
   const F = (u, v, w) => {
     let d = body(u, v, w);
-    for (const o of ops) {
+    let nearby = ops;
+    if (bins) {
+      const i = Math.floor(u - u0), j = Math.floor(v - v0);
+      if (i >= 0 && i < cols && j >= 0 && j < rows) nearby = bins[j * cols + i];
+    }
+    for (const o of nearby) {
       let x = u - o.u; if (wrap) { x -= Math.round(x / L) * L; }
       if (Math.abs(x) > o.w / 2 + pad + .3 || v < o.v - pad - .3 || v > o.v + o.h + pad + .3) continue;
       const splay = o.splay ? 1 + o.splay * (w - w0) / th : 1;
-      let c = -sdPoly(o.poly, x / splay, v - o.v);
+      const px = x / splay, py = v - o.v;
+      // Outside the outline's bounding box we can bound the contribution
+      // to the smooth maximum without walking every polygon edge.
+      const gap = Math.max(o.left - px, px - o.right, o.bottom - py, py - o.top);
+      if (gap > 0 && gap + d > o.r * 2 + 1e-6) continue;
+      let c = -sdPoly(o.poly, px, py);
       if (o.depth) c = Math.min(c, w - (w1 - o.depth)); // blind niche
       d = smax(d, c, o.r * 2);
     }
@@ -64,7 +95,7 @@ export function carve(g, spec) {
     for (const [a, b] of C) { const p = m >> a & 1, q = m >> b & 1; if (p === q) continue; const t = c8[a] / (c8[a] - c8[b]); sx += (a & 1) + ((b & 1) - (a & 1)) * t; sy += (a >> 1 & 1) + ((b >> 1 & 1) - (a >> 1 & 1)) * t; sz += (a >> 2) + ((b >> 2) - (a >> 2)) * t; n++; }
     const ua = U[i], ub = U[i + 1]; let u = ua + (ub - ua) * sx / n, v = Vv[j] + (Vv[j + 1] - Vv[j]) * sy / n, w = W[k] + (W[k + 1] - W[k]) * sz / n, gx, gy, gz;
     for (let it = 0; it < 3; it++) { // project to the exact surface, keep the gradient as the normal
-      const d = F(u, v, w); gx = (F(u + H, v, w) - F(u - H, v, w)) / (2 * H); gy = (F(u, v + H, w) - F(u, v - H, w)) / (2 * H); gz = (F(u, v, w + H) - F(u, v, w - H)) / (2 * H);
+      const d = it < 2 ? F(u, v, w) : 0; gx = (F(u + H, v, w) - F(u - H, v, w)) / (2 * H); gy = (F(u, v + H, w) - F(u, v - H, w)) / (2 * H); gz = (F(u, v, w + H) - F(u, v, w - H)) / (2 * H);
       const l2 = gx * gx + gy * gy + gz * gz || 1; if (it === 2) break; const s = Math.max(-.1, Math.min(.1, d / l2)); u -= gx * s; v -= gy * s; w -= gz * s; if (v < v0) v = v0;
     }
     // bend into place: push two tangents through the map

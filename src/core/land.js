@@ -46,6 +46,12 @@ export function makeLand(state, cfg = {}, tr, ext = {}) {
     }
     return d;
   }
+  // The oval distance is (k - 1) times a length between its two
+  // semi-axes. Outside the ellipse this gives a safe lower bound.
+  const additions = more.map(p => ({
+    p, radius: Math.max(p.a, p.b) + (p.e > 0 ? 1.1 : 0) + 1.7 + 1e-6,
+    slope: Math.min(p.a, p.b) / Math.max(p.a, p.b)
+  }));
   const main = (x, z) => {
     let d = 1e9;
     for (const c of C) {
@@ -57,7 +63,10 @@ export function makeLand(state, cfg = {}, tr, ext = {}) {
       d = smin(d, q, 1);
     }
     d = buildingsD(x, z, d, hm, 1.7);
-    for (const p of more) d = smin(d, p.d(x, z) - (p.e > 0 ? 1.1 : 0), 1.7);
+    for (const { p, radius, slope } of additions) {
+      if (Math.max(Math.abs(x - p.x), Math.abs(z - p.z)) * slope > d + radius) continue;
+      d = smin(d, p.d(x, z) - (p.e > 0 ? 1.1 : 0), 1.7);
+    }
     if (cuts.length && d < 2) {
       let q = d;
       for (const p of cuts) q = smax(q, -p.d(x, z), 1);
@@ -66,7 +75,7 @@ export function makeLand(state, cfg = {}, tr, ext = {}) {
     return d;
   };
   // a cove never undermines masonry: it stops at a ledge around every tower, wall and building
-  const T0 = new Map(state.towers.map(t => [t.id, t])), lines = state.walls.map(w => [T0.get(w.a), T0.get(w.b)]).filter(w => w[0] && w[1]), stone = (x, z) => { let d = 1e9; for (const t of state.towers) d = smin(d, Math.hypot(x - t.x, z - t.z) - tr(t) - .75, .5); for (const [a, b] of lines) d = smin(d, segD(x, z, [a.x, a.z], [b.x, b.z]) - 1.5, .5); for (const h of halls) d = smin(d, hallD(h, x, z) - .75, .5); return d; };
+  const T0 = new Map(state.towers.map(t => [t.id, t])), lines = state.walls.map(w => [T0.get(w.a), T0.get(w.b)]).filter(w => w[0] && w[1]), stone = (x, z) => { let d = 1e9; for (const t of state.towers) d = smin(d, Math.hypot(x - t.x, z - t.z) - tr(t) - .75, .5); for (const [a, b] of lines) d = smin(d, segD(x, z, [a.x, a.z], [b.x, b.z]) - 1.5, .5); return buildingsD(x, z, d, .75, .5); };
   const wobble = (x, z) => fbm2(x * wf + 7, z * wf + 3, 3) * 2 * wob;
   const isl = (x, z) => { let d = 1e9; for (const s of islets) d = Math.min(d, isl1(s, x, z)); return d; }, isl1 = (s, x, z) => { const dx = x - s.x, dz = z - s.z, a = dx * s.dx + dz * s.dz, b = dx * s.dz - dz * s.dx, qx = Math.abs(a) - s.a + s.r, qz = Math.abs(b) - s.b + s.r; return Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0) - s.r; };
   let ter = null, lastX, lastZ, lastD;
@@ -113,12 +122,17 @@ export function makeLand(state, cfg = {}, tr, ext = {}) {
         return grid;
       }
       ter = levels.map(e => {
-        const on = lifts.filter(l => l.e >= e - .01).map(l => ({
-          d: l.d, inset: .34 * levels.filter(level => level >= e - .01 && level < l.e - .01).length
-        }));
+        const on = lifts.filter(l => l.e >= e - .01).map(l => {
+          const inset = .34 * levels.filter(level => level >= e - .01 && level < l.e - .01).length;
+          return { d: l.d, inset, x: l.x ?? 0, z: l.z ?? 0, slope: l.slope ?? 1,
+            reach: (l.radius ?? Infinity) + .72 + inset + .9 + 1e-6 };
+        });
         function band(x, z) {
           let q = 1e9;
-          for (const l of on) q = smin(q, l.d(x, z) - .72 - l.inset, .9);
+          for (const l of on) {
+            if (Math.max(Math.abs(x - l.x), Math.abs(z - l.z)) * l.slope > q + l.reach) continue;
+            q = smin(q, l.d(x, z) - .72 - l.inset, .9);
+          }
           return q;
         }
         const T = surface({

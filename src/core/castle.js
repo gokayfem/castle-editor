@@ -51,8 +51,39 @@ export class Plan {
     state = tidy(state); this.m = metrics; this.s = state; this.T = new Map(state.towers.map(t => [t.id, t])); this.W = new Map(); this.H = new Map(); this.O = new Map(state.openings.map(o => [o.id, o])); this.B = new Map(); this.X = new Map(); this.E = new Map(); this.G = new Map();
     const n = state.towers.length + state.halls.length || 1; this.c = [[...state.towers, ...state.halls].reduce((a, t) => a + t.x, 0) / n, [...state.towers, ...state.halls].reduce((a, t) => a + t.z, 0) / n];
     for (const w of state.walls) { const f = this.wallFrame(w); if (f) this.W.set(w.id, f); } for (const h of state.halls) this.H.set(h.id, this.hallFrame(h));
-    const lifts = []; for (const t of state.towers) if (t.y > 0) lifts.push({ e: t.y, d: (x, z) => Math.hypot(x - t.x, z - t.z) - this.tr(t) * 1.12 }); for (const h of this.H.values()) if (h.y > 0) lifts.push({ e: h.y, d: (x, z) => hallD(h, x, z) - .1 }); for (const w of this.W.values()) { const e = Math.min(w.e0, w.e1); if (e > 0) lifts.push({ e, d: (x, z) => segD(x, z, [w.A.x, w.A.z], [w.B.x, w.B.z]) - w.t / 2 - .1 }); for (const [a, b] of w.flat) { const g = Math.round(w.e((a + b) / 2) * 100) / 100, p = w.at(a, 0, 0), q = w.at(b, 0, 0); if (g > e + .05) lifts.push({ e: g, d: (x, z) => segD(x, z, [p[0], p[2]], [q[0], q[2]]) - w.t / 2 - .2 }); } }
-    for (const o of state.grounds) { const q = groundFrame(o); if (!q) continue; this.G.set(o.id, q); if (q.e > 0) lifts.push({ e: q.e, d: (x, z) => q.d(x, z) + .72 }); }
+    // Each elevated footprint supplies a conservative lower bound for its
+    // distance. A terrace can skip distant shapes without changing blend order.
+    const lifts = [];
+    for (const t of state.towers) if (t.y > 0) {
+      const radius = this.tr(t) * 1.12;
+      lifts.push({ e: t.y, x: t.x, z: t.z, radius, d: (x, z) => Math.hypot(x - t.x, z - t.z) - radius });
+    }
+    for (const h of this.H.values()) if (h.y > 0) {
+      lifts.push({ e: h.y, x: h.x, z: h.z, radius: Math.hypot(h.W, h.D) / 2 + .1, d: (x, z) => hallD(h, x, z) - .1 });
+    }
+    const segment = (e, a, b, half, margin) => lifts.push({
+      e, x: (a[0] + b[0]) / 2, z: (a[1] + b[1]) / 2,
+      radius: Math.hypot(a[0] - b[0], a[1] - b[1]) / 2 + half + margin,
+      d: (x, z) => segD(x, z, a, b) - half - margin
+    });
+    for (const w of this.W.values()) {
+      const e = Math.min(w.e0, w.e1);
+      if (e > 0) segment(e, [w.A.x, w.A.z], [w.B.x, w.B.z], w.t / 2, .1);
+      for (const [a, b] of w.flat) {
+        const g = Math.round(w.e((a + b) / 2) * 100) / 100;
+        if (g > e + .05) {
+          const p = w.at(a, 0, 0), q = w.at(b, 0, 0);
+          segment(g, [p[0], p[2]], [q[0], q[2]], w.t / 2, .2);
+        }
+      }
+    }
+    for (const o of state.grounds) {
+      const q = groundFrame(o);
+      if (!q) continue;
+      this.G.set(o.id, q);
+      if (q.e > 0) lifts.push({ e: q.e, x: q.x, z: q.z, radius: Math.max(q.a, q.b),
+        slope: Math.min(q.a, q.b) / Math.max(q.a, q.b), d: (x, z) => q.d(x, z) + .72 });
+    }
     this.land = makeLand(state, landCfg, t => this.tr(t), { halls: [...this.H.values()], hallD, lifts, pieces: [...this.G.values()] });
     for (const o of state.extras) if (o.kind !== 'dock') { const q = EXTRAS[o.kind]?.frame(this, o); if (q) this.E.set(o.id, q); }
     // proportions differ between styles, so openings are kept inside whatever wall or tower they now sit in

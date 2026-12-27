@@ -43,10 +43,48 @@ export class Stage {
   cacheOf(id) { let c = this.caches.get(id); if (!c) { this.caches.set(id, c = new Map()); if (this.caches.size > 3) for (const [k, v] of this.caches) { if (k === id || k === this.st?.id) continue; for (const g of v.values()) g.dispose(); this.caches.delete(k); break; } } return c; }
   setStyle(st) { for (const m of [...this.live.values(), ...this.ghost.values(), ...this.chips.map(c => c.m)]) m.parent?.remove(m); this.live.clear(); this.ghost.clear(); this.chips = []; this.st = st; this.geo = this.cacheOf(st.id); this.stone?.dispose(); this.stone = null; this.e.water = null; this.e.setStyle(st); }
   plan(state) { return planFor(this.st, state); }
-  store(cache, key, a) { if (cache.has(key)) return cache.get(key); const g = new THREE.BufferGeometry(); for (const [k, n] of [['position', 3], ['normal', 3], ['aLoc', 3], ['aDat', 4]]) g.setAttribute(k, new THREE.BufferAttribute(a[k], n)); g.setIndex(new THREE.BufferAttribute(a.index, 1)); if (a.solid !== undefined) { const n = a.index.length; g.addGroup(0, a.solid, 0); g.addGroup(a.solid, n - a.solid, 1); g.addGroup(a.solid, n - a.solid, 2); } g.computeBoundingSphere(); cache.set(key, g); return g; }
+  store(cache, key, a) {
+    if (cache.has(key)) return cache.get(key);
+    const g = new THREE.BufferGeometry();
+    let bytes = a.index.byteLength;
+    for (const [k, n] of [['position', 3], ['normal', 3], ['aLoc', 3], ['aDat', 4]]) {
+      g.setAttribute(k, new THREE.BufferAttribute(a[k], n));
+      bytes += a[k].byteLength;
+    }
+    g.userData.bytes = bytes;
+    g.setIndex(new THREE.BufferAttribute(a.index, 1));
+    if (a.solid !== undefined) {
+      const n = a.index.length;
+      g.addGroup(0, a.solid, 0);
+      g.addGroup(a.solid, n - a.solid, 1);
+      g.addGroup(a.solid, n - a.solid, 2);
+    }
+    if (a.bounds) g.boundingSphere = new THREE.Sphere(new THREE.Vector3().fromArray(a.bounds), a.bounds[3]);
+    else g.computeBoundingSphere();
+    cache.set(key, g);
+    return g;
+  }
   /** Geometry now, building on this thread if it has to. */
   now(p) { return this.geo.get(p.key) || this.store(this.geo, p.key, buildArrays(p, this.st)); }
-  prune() { if (this.geo.size < 120) return; const used = new Set([...this.live.values(), ...this.ghost.values()].map(m => m.geometry)); for (const [k, g] of this.geo) { if (used.has(g)) continue; g.dispose(); this.geo.delete(k); if (this.geo.size < 80) break; } }
+  prune() {
+    // An island can outweigh hundreds of small meshes. Bound unused buffers
+    // independently of mesh count and never evict live or pending previews.
+    const used = new Set();
+    for (const m of this.live.values()) used.add(m.geometry);
+    for (const m of this.ghost.values()) used.add(m.geometry);
+    if (this.want) for (const p of this.want.P) used.add(this.geo.get(p.key));
+    const limit = 48 * 1024 * 1024;
+    let spare = 0;
+    for (const g of this.geo.values()) if (!used.has(g)) spare += g.userData.bytes;
+    const trim = this.geo.size >= 120;
+    for (const [k, g] of this.geo) {
+      if (spare <= limit && (!trim || this.geo.size < 80)) break;
+      if (used.has(g)) continue;
+      spare -= g.userData.bytes;
+      g.dispose();
+      this.geo.delete(k);
+    }
+  }
   arrived(m, j) { if (m.error) console.warn(m.error); const c = this.cacheOf(m.style); for (const [k, a] of m.out) this.store(c, k, a); j.then?.(m); }
   /** Build every part of `state` for another style in the background. */
   prepare(st, state, wanted = () => true) {
