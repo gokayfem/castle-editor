@@ -1,6 +1,6 @@
 // The ground is derived from the castle: every connected group of towers and walls gets its own island, every bridge
 // that ends in open water gets a landing rock. One signed distance field drives the turf, the cliffs and the shoreline.
-import { TAU, clamp, mix, smin, fbm2 } from './rng.js';
+import { TAU, clamp, mix, smin, smax, fbm2 } from './rng.js';
 
 export const segD = (x, z, a, b) => { const ex = b[0] - a[0], ez = b[1] - a[1], t = clamp(((x - a[0]) * ex + (z - a[1]) * ez) / (ex * ex + ez * ez || 1)); return Math.hypot(x - a[0] - ex * t, z - a[1] - ez * t); };
 function hull(P) {
@@ -25,9 +25,11 @@ export function components(state) {
  * ext: {halls, hallD, lifts:[{e, d(x,z)}]} buildings to carry, and footprints that stand above the turf
  */
 export function makeLand(state, cfg = {}, tr, ext = {}) {
-  const tm = cfg.tm ?? 1.95, wm = cfg.wm ?? 2.35, wob = cfg.wob ?? .45, wf = cfg.wf ?? .34, water = cfg.water ?? -2.3, rough = cfg.rough ?? .09, halls = ext.halls || [], hallD = ext.hallD, lifts = [...(ext.lifts || [])];
+  const tm = cfg.tm ?? 1.95, wm = cfg.wm ?? 2.35, wob = cfg.wob ?? .45, wf = cfg.wf ?? .34, water = cfg.water ?? -2.3, rough = cfg.rough ?? .09, halls = ext.halls || [], pieces = ext.pieces || [], cuts = pieces.filter(p => p.kind === 'cove'), more = pieces.filter(p => p.kind !== 'cove'), hallD = ext.hallD, lifts = [...(ext.lifts || [])];
   const C = components(state).map(c => ({ h: hull(c.map(t => [t.x, t.z])), t: c.map(t => { const mx = c.reduce((a, q) => a + q.x, 0) / c.length, mz = c.reduce((a, q) => a + q.z, 0) / c.length, l = Math.hypot(t.x - mx, t.z - mz) || 1, o = cfg.reach ?? .8, k = c.length > 1 ? o : 0; return [t.x + (t.x - mx) / l * k, t.z + (t.z - mz) / l * k - (cfg.back ?? .45), tr(t)]; }) })), islets = [], hm = cfg.hm ?? 1.55;
-  const main = (x, z) => { let d = 1e9; for (const c of C) { let q = hullD(c.h, x, z) - wm; for (const t of c.t) q = smin(q, Math.hypot(x - t[0], z - t[1]) - t[2] - tm, 1.6); d = smin(d, q, 1); } for (const h of halls) d = smin(d, hallD(h, x, z) - hm, 1.7); return d; };
+  const main = (x, z) => { let d = 1e9; for (const c of C) { let q = hullD(c.h, x, z) - wm; for (const t of c.t) q = smin(q, Math.hypot(x - t[0], z - t[1]) - t[2] - tm, 1.6); d = smin(d, q, 1); } for (const h of halls) d = smin(d, hallD(h, x, z) - hm, 1.7); for (const p of more) d = smin(d, p.d(x, z) - (p.e > 0 ? 1.1 : 0), 1.7); if (cuts.length && d < 2) { let q = d; for (const p of cuts) q = smax(q, -p.d(x, z), 1); if (q > d) d = Math.max(d, Math.min(q, stone(x, z))); } return d; };
+  // a cove never undermines masonry: it stops at a ledge around every tower, wall and building
+  const T0 = new Map(state.towers.map(t => [t.id, t])), lines = state.walls.map(w => [T0.get(w.a), T0.get(w.b)]).filter(w => w[0] && w[1]), stone = (x, z) => { let d = 1e9; for (const t of state.towers) d = smin(d, Math.hypot(x - t.x, z - t.z) - tr(t) - .75, .5); for (const [a, b] of lines) d = smin(d, segD(x, z, [a.x, a.z], [b.x, b.z]) - 1.5, .5); for (const h of halls) d = smin(d, hallD(h, x, z) - .75, .5); return d; };
   const wobble = (x, z) => fbm2(x * wf + 7, z * wf + 3, 3) * 2 * wob;
   const isl = (x, z) => { let d = 1e9; for (const s of islets) d = Math.min(d, isl1(s, x, z)); return d; }, isl1 = (s, x, z) => { const dx = x - s.x, dz = z - s.z, a = dx * s.dx + dz * s.dz, b = dx * s.dz - dz * s.dx, qx = Math.abs(a) - s.a + s.r, qz = Math.abs(b) - s.b + s.r; return Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0) - s.r; };
   let ter = null;
@@ -51,7 +53,9 @@ export function makeLand(state, cfg = {}, tr, ext = {}) {
     top: (x, z, d) => { for (const t of L.terraces()) { const q = t.d(x, z); if (q < 0) return t.e + t.top(x, z, q); } return L.low(x, z, d); },
     height(x, z) { const d = L.d(x, z); return d < 0 ? L.top(x, z, d) : water - 1; },
     addIslet(x, z, dx, dz, w, e = 0) { const s = cfg.islet || [2.3, 2.15], q = { x: x + dx * s[0] * .72, z: z + dz * s[0] * .72, dx, dz, a: s[0], b: Math.max(s[1], w * .75), r: Math.min(...s) * .72 }; islets.push(q); if (e > 0) lifts.push({ e, d: (X, Z) => isl1(q, X, Z) + 1.1 }); },
-    bounds(p = 0) { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; const add = (x, z, r) => { a = Math.min(a, x - r); b = Math.min(b, z - r); c = Math.max(c, x + r); d = Math.max(d, z + r); }; for (const t of state.towers) add(t.x, t.z, tr(t) + tm + 1.2 + p); for (const h of halls) add(h.x, h.z, Math.hypot(h.W, h.D) / 2 + hm + 1 + p); for (const s of islets) add(s.x, s.z, Math.max(s.a, s.b) + .8 + p); return a > c ? [-1, -1, 1, 1] : [a, b, c, d]; },
+    /** Everything that stands on the ground, as circles [x, z, radius]. */
+    discs() { return [...state.towers.map(t => [t.x, t.z, tr(t) + tm + 1.2]), ...halls.map(h => [h.x, h.z, Math.hypot(h.W, h.D) / 2 + hm + 1]), ...more.map(s => [s.x, s.z, Math.max(s.a, s.b) + (s.e > 0 ? 2.2 : 1)]), ...islets.map(s => [s.x, s.z, Math.max(s.a, s.b) + .8])]; },
+    bounds(p = 0) { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const [x, z, q] of L.discs()) { const r = q + p; a = Math.min(a, x - r); b = Math.min(b, z - r); c = Math.max(c, x + r); d = Math.max(d, z + r); } return a > c ? [-1, -1, 1, 1] : [a, b, c, d]; },
   });
   return L;
 }

@@ -2,20 +2,17 @@
 // Every part carries optional multipliers (w, h, d) and an elevation y; the rock rises to carry whatever is lifted.
 import { clamp, mix, TAU, PI } from './rng.js';
 import { makeLand, segD } from './land.js';
+import { footprint, hallD } from './foot.js';
+import { clone, frontOf } from './fitkit.js';
+import { KEYS } from '../parts/index.js';
+import { HALLS, sizeOf, furnish } from '../parts/buildings.js';
+import { BRACES } from '../parts/brace.js';
+import { EXTRAS } from '../parts/extra.js';
+import { groundFrame, trail } from '../parts/ground.js';
+export { HALLS, BRACES, EXTRAS, KEYS, clone, frontOf, furnish, hallD };
 
-export const clone = s => JSON.parse(JSON.stringify(s));
-export const EMPTY = () => ({ towers: [], walls: [], openings: [], bridges: [], halls: [], braces: [] });
+export const EMPTY = () => Object.fromEntries(KEYS.map(k => [k, []]));
 export const tidy = s => ({ ...EMPTY(), ...s });
-/** Buildings in world units: length along the ridge, depth, height to the eaves, roof rise. */
-export const HALLS = {
-  hall: { name: 'Hall', w: 5.4, d: 3.5, h: 3.1, rise: 2.0 },
-  chapel: { name: 'Chapel', w: 6.6, d: 3.3, h: 4.3, rise: 2.7 },
-  keep: { name: 'Keep', w: 4.1, d: 4.1, h: 7.0, rise: 0 },
-  house: { name: 'House', w: 3.3, d: 2.8, h: 2.3, rise: 1.7 },
-};
-/** Buttress types. fly: arches per pier. reach: wall face to pier. */
-export const BRACES = { flying: { name: 'Flying', fly: 1, reach: 2.7 }, double: { name: 'Double', fly: 2, reach: 3.1 }, tracery: { name: 'Tracery', fly: 1, reach: 3.0, web: true }, stepped: { name: 'Stepped', fly: 0, reach: .55 } };
-
 /** The gallery castle: two towers, a wall with a gate and two windows, a bridge to a landing rock. */
 export function starter() {
   return tidy({
@@ -39,36 +36,31 @@ export function abbey() {
   for (const [i, u] of [[0, .24], [0, .5], [0, .76]]) s.braces.push({ id: 'x' + n++, kind: 'flying', host: 'h20', s: i + u }); for (const u of [.24, .5, .76]) s.braces.push({ id: 'x' + n++, kind: 'double', host: 'h20', s: 2 + u }); return s;
 }
 
-/** Windows and a door for a new building. skip: sides that lean on something (0 front, 1 right, 2 back, 3 left). */
-export function furnish(h, skip = []) {
-  const K = HALLS[h.kind], W = K.w * (h.w || 1), D = K.d * (h.d || 1), H = K.h * (h.h || 1), O = [], add = (side, f, v, x) => { if (!skip.includes(side)) O.push({ kind: 'window', host: h.id, s: side + f, v, ...x }); }, slots = L => Math.max(1, Math.floor((L - .5) / (h.kind === 'chapel' ? 1.55 : 1.7)));
-  const nw = slots(W), even = n => Array.from({ length: n }, (_, i) => (i + .5) / n);
-  if (h.kind === 'chapel') { for (const s of [0, 2]) even(nw).forEach(f => add(s, f, .95, { kw: .62, kh: clamp((H - 1.7) / 1.8, .6, 1.7) })); add(1, .5, H - .75, { kw: 1.05, kh: .66, sh: 'circle' }); const ds = skip.includes(3) ? 1 : 3; add(ds === 3 ? 3 : 1, .5, 0, { kind: 'door', kw: 1.05, kh: 1.05 }); if (ds === 3) add(3, .5, H - .75, { kw: 1.05, kh: .66, sh: 'circle' }); }
-  else if (h.kind === 'keep') { add(skip.includes(0) ? 1 : 0, .5, 0, { kind: 'door' }); for (const s of [0, 1, 2, 3]) { add(s, .5, H * .52, { kw: .7, kh: .72 }); if (W > 3 && H > 5) for (const f of [.27, .73]) add(s, f, H * .28, { kw: .34, kh: .5 }); } }
-  else { const dr = Math.floor(nw / 2), vv = clamp(H * .3, .6, 1.2), kh = clamp((H - vv - .55) / 1.8, .35, .85); even(nw).forEach((f, i) => i === dr ? add(0, f, 0, { kind: 'door' }) : add(0, f, vv, { kw: .62, kh })); even(nw).forEach(f => add(2, f, vv, { kw: .62, kh })); for (const s of [1, 3]) { add(s, .5, H * .98, { kw: .5, kh: .42 }); if (h.kind === 'hall') for (const f of [.28, .72]) add(s, f, vv, { kw: .55, kh }); } }
-  return O;
+/** Every kind of building, extension and land at once: a small harbour town around the gatehouse. */
+export function harbour() {
+  const s = starter(); let n = 30; s.openings = s.openings.filter(o => o.id !== 'n1'); s.grounds.push({ id: 'l20', kind: 'hill', x: 10.5, z: -8.5, w: 1.1, d: 1.1 });
+  for (const h of [{ id: 'h21', kind: 'manor', x: -1.4, z: -8, r: 0 }, { id: 'h22', kind: 'mill', x: 10.5, z: -8.5, r: -PI / 4, y: 1.5 }, { id: 'h23', kind: 'belfry', x: -9.4, z: -8, r: 0 }, { id: 'h24', kind: 'rotunda', x: 9.2, z: 6.6, r: -PI / 4 }]) { s.halls.push(h); for (const o of furnish(h)) s.openings.push({ ...o, id: 'n' + n++ }); }
+  const door = (by, host, o) => s.openings.push({ id: 'n' + n++, kind: 'window', host, s: 0, v: 2, aw: .82, ah: 1.62, by, ...o });
+  s.extras.push({ id: 'e25', kind: 'stairs', host: 'w1', side: 1, s: .1307, dir: 1, t: .2, hh: 2.2 }, { id: 'e26', kind: 'balcony', host: 't1', s: -.09, v: 2.84 }, { id: 'e27', kind: 'stairs', host: 't2', s: -.14, dir: 1, hh: 2.4 }, { id: 'e28', kind: 'dock', x: -9.475, z: .21, r: -1.167, len: 3.5 }); door('e25', 'w1'); door('e27', 't2');
+  s.grounds.push({ id: 'l29', kind: 'path', from: s.openings.find(o => o.host === 'h21' && o.kind === 'door').id, x: -1, z: -5.25 }); return s;
 }
-
-/** +1 when the front of a wall a->b is on its left-hand side: away from the castle's middle, else toward the viewer. */
-export function frontOf(A, B, c, eye) {
-  const L = Math.hypot(B.x - A.x, B.z - A.z) || 1, nx = -(B.z - A.z) / L, nz = (B.x - A.x) / L, o = nx * ((A.x + B.x) / 2 - c[0]) + nz * ((A.z + B.z) / 2 - c[1]); if (Math.abs(o) > .9) return o < 0 ? -1 : 1;
-  const e = eye ? nx * eye[0] + nz * eye[1] : Math.abs(nz) > .01 ? nz : nx; return e < 0 ? -1 : 1;
-}
-/** Signed distance from a point to a building's footprint. */
-export const hallD = (f, x, z) => { const dx = x - f.x, dz = z - f.z, a = Math.abs(dx * f.c - dz * f.s) - f.W / 2, b = Math.abs(dx * f.s + dz * f.c) - f.D / 2; return Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0); };
 
 /** Resolved geometry for one state under one style's proportions. */
 export class Plan {
   constructor(state, metrics, landCfg) {
-    state = tidy(state); this.m = metrics; this.s = state; this.T = new Map(state.towers.map(t => [t.id, t])); this.W = new Map(); this.H = new Map(); this.O = new Map(state.openings.map(o => [o.id, o])); this.B = new Map(); this.X = new Map();
+    state = tidy(state); this.m = metrics; this.s = state; this.T = new Map(state.towers.map(t => [t.id, t])); this.W = new Map(); this.H = new Map(); this.O = new Map(state.openings.map(o => [o.id, o])); this.B = new Map(); this.X = new Map(); this.E = new Map(); this.G = new Map();
     const n = state.towers.length + state.halls.length || 1; this.c = [[...state.towers, ...state.halls].reduce((a, t) => a + t.x, 0) / n, [...state.towers, ...state.halls].reduce((a, t) => a + t.z, 0) / n];
     for (const w of state.walls) { const f = this.wallFrame(w); if (f) this.W.set(w.id, f); } for (const h of state.halls) this.H.set(h.id, this.hallFrame(h));
     const lifts = []; for (const t of state.towers) if (t.y > 0) lifts.push({ e: t.y, d: (x, z) => Math.hypot(x - t.x, z - t.z) - this.tr(t) * 1.12 }); for (const h of this.H.values()) if (h.y > 0) lifts.push({ e: h.y, d: (x, z) => hallD(h, x, z) - .1 }); for (const w of this.W.values()) { const e = Math.min(w.e0, w.e1); if (e > 0) lifts.push({ e, d: (x, z) => segD(x, z, [w.A.x, w.A.z], [w.B.x, w.B.z]) - w.t / 2 - .1 }); for (const [a, b] of w.flat) { const g = Math.round(w.e((a + b) / 2) * 100) / 100, p = w.at(a, 0, 0), q = w.at(b, 0, 0); if (g > e + .05) lifts.push({ e: g, d: (x, z) => segD(x, z, [p[0], p[2]], [q[0], q[2]]) - w.t / 2 - .2 }); } }
-    this.land = makeLand(state, landCfg, t => this.tr(t), { halls: [...this.H.values()], hallD, lifts });
+    for (const o of state.grounds) { const q = groundFrame(o); if (!q) continue; this.G.set(o.id, q); if (q.e > 0) lifts.push({ e: q.e, d: (x, z) => q.d(x, z) + .72 }); }
+    this.land = makeLand(state, landCfg, t => this.tr(t), { halls: [...this.H.values()], hallD, lifts, pieces: [...this.G.values()] });
+    for (const o of state.extras) if (o.kind !== 'dock') { const q = EXTRAS[o.kind]?.frame(this, o); if (q) this.E.set(o.id, q); }
     // proportions differ between styles, so openings are kept inside whatever wall or tower they now sit in
-    this.s = { ...state, openings: state.openings.map(o => { if (o.kind === 'gate' || o.kind === 'door') return o; const v = Math.min(o.v, Math.max(.2, this.headroom(o) - this.size(o).h)); return v === o.v ? o : { ...o, v }; }) }; this.O = new Map(this.s.openings.map(o => [o.id, o]));
+    this.s = { ...state, openings: state.openings.map(o => { if (o.by) { const d = this.E.get(o.by)?.door; return d ? { ...o, ...d } : o; } if (o.kind === 'gate' || o.kind === 'door') return o; const v = Math.min(o.v, Math.max(.2, this.headroom(o) - this.size(o).h)); return v === o.v ? o : { ...o, v }; }) }; this.O = new Map(this.s.openings.map(o => [o.id, o]));
     for (const b of state.bridges) { const q = this.span(b); if (!q) continue; this.B.set(b.id, q); this.land.paths.push([[q.p0[0] - q.dx * 2.4, q.p0[2] - q.dz * 2.4], [q.p0[0] + q.dx, q.p0[2] + q.dz], q.w / 2], [[q.p1[0] - q.dx, q.p1[2] - q.dz], [q.p1[0] + q.dx * .5, q.p1[2] + q.dz * .5], q.w / 2]); if (!q.docks) this.land.addIslet(q.p1[0], q.p1[2], q.dx, q.dz, q.w, q.e1); }
     for (const b of state.braces) { const q = this.brace(b); if (q) this.X.set(b.id, q); }
+    for (const o of state.extras) if (o.kind === 'dock') { const q = EXTRAS.dock.frame(this, o); if (q) { this.E.set(o.id, q); this.land.paths.push([[q.start.x, q.start.z], [q.x + q.dx * .6, q.z + q.dz * .6], q.w / 2]); } }
+    for (const o of state.grounds) if (o.kind === 'path') { const q = trail(this, o); if (q) { this.G.set(o.id, q); for (let i = 0; i < q.pts.length - 1; i++) this.land.paths.push([q.pts[i], q.pts[i + 1], q.w / 2]); } }
   }
   tr(t) { return this.m.towerR * (.55 + .45 * t.k) * (t.w || 1); }
   th(t) { return this.m.towerH * t.k * (t.h || 1); }
@@ -86,18 +78,11 @@ export class Plan {
     return { id: w.id, A, B, L, ux, uz, nx, nz, flip, r0, r1, u0: r0, u1: L - r1, h, t, e0, e1, e, flat, ox: A.x, oz: A.z,
       at: (u, v, d) => [A.x + ux * u + nx * d, v + e(u), A.z + uz * u + nz * d], u: s => (flip ? 1 - s : s) * L, sOf: u => flip ? 1 - u / L : u / L, rot: Math.atan2(nx, nz) };
   }
-  /** Building frame. Sides run counter-clockwise from the front; a point on side i is s = i + fraction. */
-  hallFrame(h) {
-    const K = HALLS[h.kind] || HALLS.hall, W = K.w * (h.w || 1), D = K.d * (h.d || 1), H = K.h * (h.h || 1), r = h.r || 0, c = Math.cos(r), s = Math.sin(r), y = h.y || 0, host = h.on && this.W.get(h.on), lean = !!host && K.rise > 0 && H + 1.1 < host.h, rise = lean ? Math.min(D * .62, K.rise) : K.rise * mix(1, (D / K.d), .8);
-    const sides = [[0, D / 2, 0, 1, 1, 0, W], [W / 2, 0, 1, 0, 0, -1, D], [0, -D / 2, 0, -1, -1, 0, W], [-W / 2, 0, -1, 0, 0, 1, D]], wp = (a, b) => [h.x + a * c + b * s, h.z - a * s + b * c];
-    return { id: h.id, kind: h.kind, x: h.x, z: h.z, r, c, s, y, W, D, H, lean, rise: K.rise ? rise : 0, k: K, h,
-      side(i) { const q = sides[i & 3], o = wp(q[0], q[1]); return { o, nx: q[2] * c + q[3] * s, nz: -q[2] * s + q[3] * c, ux: q[4] * c + q[5] * s, uz: -q[4] * s + q[5] * c, L: q[6], rot: r + (i & 3) * PI / 2 }; },
-      /** Height of the masonry at fraction f of side i. */
-      top(i, f) { i &= 3; if (!K.rise) return H; if (lean) return i === 0 ? H : i === 2 ? H + rise : H + rise * (i === 1 ? f : 1 - f); return i % 2 ? H + rise * (1 - Math.abs(f * 2 - 1)) : H; } };
-  }
+  /** Building frame, see foot.js. A point on wall i is s = i + fraction. */
+  hallFrame(h) { const { k, W, D, H } = sizeOf(h), host = h.on && this.W.get(h.on), lean = !!host && k.rise > 0 && !k.foot && H + 1.1 < host.h, rise = !k.rise ? 0 : lean ? Math.min(D * .62, k.rise) : k.rise * mix(1, D / k.d, .8); return footprint(h, k, { x: h.x, z: h.z, r: h.r || 0, W, D, H, y: h.y || 0, lean, rise, crown: (k.crown || 0) * mix(1, W / k.w, .6) }); }
   /** Size of an opening on its host. */
   size(o) {
-    const m = this.m, H = this.H?.has(o.host) || o.host?.[0] === 'h', b = o.kind === 'gate' ? m.gate : o.kind === 'door' ? m.door || { w: Math.min(1.02, m.gate.w * .74), h: Math.min(1.75, m.gate.h * .84), shape: m.gate.shape } : this.T.has(o.host) ? m.slit : m.win, k = o.k || 1, a = (o.kw || 1) * k, c = (o.kh || 1) * k; if (a === 1 && c === 1 && !o.sh && !H) return b;
+    const m = this.m, H = this.H?.has(o.host) || o.host?.[0] === 'h', b = o.kind === 'gate' ? m.gate : o.kind === 'door' ? m.door || { w: Math.min(1.02, m.gate.w * .74), h: Math.min(1.75, m.gate.h * .84), shape: m.gate.shape } : this.T.has(o.host) ? m.slit : m.win, k = o.k || 1, a = (o.kw || 1) * k, c = (o.kh || 1) * k; if (o.aw) return { ...b, w: o.aw * a, h: o.ah * c }; if (a === 1 && c === 1 && !o.sh && !H) return b;
     const w = b.w * a, h = b.h * c; return { ...b, w, h: o.sh === 'circle' ? w : h, shape: o.sh || b.shape };
   }
   /** Highest point an opening's head may reach on its host. */
@@ -106,7 +91,7 @@ export class Plan {
   /** World frame of an opening: position of sill centre on the outer face, outward normal. */
   openingAt(o) {
     const w = this.W.get(o.host); if (w) { const u = w.u(o.s), p = w.at(u, o.v, w.t / 2); return { p, nx: w.nx, nz: w.nz, rot: w.rot, u, wall: w }; }
-    const h = this.H.get(o.host); if (h) { const i = Math.floor(o.s), q = h.side(i), a = (o.s - i - .5) * q.L; return { p: [q.o[0] + q.ux * a, h.y + o.v, q.o[1] + q.uz * a], nx: q.nx, nz: q.nz, rot: q.rot, hall: h, u: (o.s - i) * q.L, side: i }; }
+    const h = this.H.get(o.host); if (h) { const q = h.at(o.s); return { p: [q.x, h.y + o.v, q.z], nx: q.nx, nz: q.nz, rot: q.rot, hall: h, u: q.u, side: q.i }; }
     const t = this.T.get(o.host); if (!t) return null; const a = o.s * TAU, r = this.tr(t); return { p: [t.x + Math.sin(a) * r, o.v + (t.y || 0), t.z + Math.cos(a) * r], nx: Math.sin(a), nz: Math.cos(a), rot: a, tower: t, r };
   }
   bridge(b) { return this.B.get(b.id) || null; }
@@ -123,7 +108,7 @@ export class Plan {
   anchor(b) {
     const w = this.W.get(b.host), t = this.T.get(b.host), h = this.H.get(b.host);
     if (w) { const u = w.u(b.s), sd = b.side || 1, p = w.at(u, 0, sd * w.t / 2); return { p, nx: w.nx * sd, nz: w.nz * sd, top: w.h - .25, u }; }
-    if (h) { const i = Math.floor(b.s), q = h.side(i), a = (b.s - i - .5) * q.L; return { p: [q.o[0] + q.ux * a, h.y, q.o[1] + q.uz * a], nx: q.nx, nz: q.nz, top: Math.max(1, h.top(i, b.s - i) - .12), u: (b.s - i) * q.L }; }
+    if (h) { const q = h.at(b.s, h.R ? -.06 : 0); return { p: [q.x, h.y, q.z], nx: q.nx, nz: q.nz, top: Math.max(1, h.top(q.i, b.s - q.i) - .12), u: q.u }; }
     if (t) { const a = b.s * TAU, r = this.tr(t) * .97; return { p: [t.x + Math.sin(a) * r, t.y || 0, t.z + Math.cos(a) * r], nx: Math.sin(a), nz: Math.cos(a), top: this.th(t) - (this.m.towerTop ?? 1) - .1, tower: t }; } return null;
   }
   /** Height of whatever stands at a point, for arches that land on other masonry. */
@@ -137,7 +122,27 @@ export class Plan {
     if (K.fly) for (let d = 1; d < L + 1.1; d += .1) { const q = this.solidAt(a.p[0] + a.nx * d, a.p[2] + a.nz * d, b.host); if (q) { if (d < 1.2) break; link = q; L = d + .12; break; } }
     let yT = y0 + Math.min(a.top, (a.tower ? a.top * .86 : a.top) * (b.h || 1)); const p1 = [a.p[0] + a.nx * L, 0, a.p[2] + a.nz * L]; let yE = 0; if (link) { yE = Math.min(yT, link.top); if (yE < y0 + 1.3) link = null; }
     const d = this.land.d(p1[0], p1[2]), wet = !link && d > -.3, base = link ? y0 : wet ? this.land.water - .7 : this.land.lift(p1[0], p1[2]); p1[1] = base;
-    return { id: b.id, kind: b.kind, K, p0: a.p, p1, nx: a.nx, nz: a.nz, rot: Math.atan2(a.nx, a.nz), L, w, y0, yT: yT - y0, yE: yE - y0, base: base - y0, wet, link, host: b.host, seed: +b.id.slice(1) || 1 };
+    return { id: b.id, kind: b.kind, K, p0: a.p, p1, nx: a.nx, nz: a.nz, rot: Math.atan2(a.nx, a.nz), L, w, y0, yT: yT - y0, yE: yE - y0, base: base - y0, wet, link, host: b.host, s: b.s, side: b.side || 1, seed: +b.id.slice(1) || 1 };
+  }
+  /**
+   * One face of masonry, unrolled: x runs along it to the right as you look at it, round hosts go all the way around.
+   * i: 1 or -1 for the two faces of a wall, the wall number for a building. ops: openings and joints as boxes on the face.
+   */
+  face(host, i = 1) {
+    const m = this.m, w = this.W.get(host), h = this.H.get(host), t = this.T.get(host), box = (o, c) => { const z = this.size(o), p = (o.kind === 'gate' ? Math.max(z.w, m.gateW * (o.kw || 1)) : z.w) / 2; return { o, kind: o.kind, x0: c - p, x1: c + p, v0: o.kind === 'window' ? o.v : 0, v1: (o.v || 0) + z.h + (o.kind === 'gate' ? .4 : 0) }; }, round = L => A => { A.ops = A.ops.flatMap(o => [-1, 0, 1].map(k => ({ ...o, x0: o.x0 + k * L, x1: o.x1 + k * L }))); return A; };
+    if (w) { const sd = i < 0 ? -1 : 1, X = u => sd > 0 ? u : w.L - u; return { host, type: 'wall', name: 'wall', i: sd, len: w.L, lo: (sd > 0 ? w.r0 : w.r1) + .05, hi: w.L - (sd > 0 ? w.r1 : w.r0) - .05, top: w.h, y: Math.min(w.e0, w.e1), room: () => w.h - (m.parapet ?? .75), X: s => X(w.u(s)), S: x => w.sOf(X(x)), at: (x, out = 0) => { const p = w.at(X(x), 0, sd * (w.t / 2 + out)); return { x: p[0], y: p[1], z: p[2], nx: w.nx * sd, nz: w.nz * sd, rot: w.rot + (sd < 0 ? PI : 0) }; }, ops: this.openingsOn(host).map(o => box(o, X(w.u(o.s)))) }; }
+    if (h && !h.R) { i = Math.floor(i) % h.n; const q = h.side(i), L = q.L, top = x => h.top(i, clamp(x / L, .02, .98)); return { host, type: 'hall', name: h.k.name.toLowerCase(), i, len: L, lo: 0, hi: L, top: h.H, y: h.y, room: x => top(x) - (h.k.rise ? .3 : .75), X: s => (s - i) * L, S: x => i + clamp(x / L, .001, .999), at: (x, out = 0) => { const a = x - L / 2; return { x: q.o[0] + q.ux * a + q.nx * out, y: h.y, z: q.o[1] + q.uz * a + q.nz * out, nx: q.nx, nz: q.nz, rot: q.rot }; }, ops: this.openingsOn(host).filter(o => Math.floor(o.s) === i).map(o => box(o, (o.s - i) * L)) }; }
+    if (h || t) {
+      const R = h ? h.R : this.tr(t), L = TAU * R, c = h || t, r0 = h ? h.r - PI / 4 : 0, y = c.y || 0, top = h ? h.H : this.th(t), A = { host, type: h ? 'hall' : 'tower', name: h ? h.k.name.toLowerCase() : 'tower', i: 0, R, cx: c.x, cz: c.z, len: L, lo: -L, hi: 2 * L, top, y, room: () => top - (h ? .6 : m.towerTop ?? 1.6), X: s => h ? s / 4 * L : s * L, S: x => { const s = x / L; return h ? ((s % 1 + 1) % 1) * 4 % 4 : s - Math.round(s); }, at: (x, out = 0) => { const a = r0 + x / R, nx = Math.sin(a), nz = Math.cos(a); return { x: c.x + nx * (R + out), y, z: c.z + nz * (R + out), nx, nz, rot: a }; } };
+      A.ops = this.openingsOn(host).map(o => box(o, A.X(o.s))); if (t) for (const f of this.W.values()) if (f.A.id === t.id || f.B.id === t.id) { const o = f.A.id === t.id ? f.B : f.A, a = Math.atan2(o.x - t.x, o.z - t.z) * R, q = Math.asin(Math.min(1, f.t / 2 / R)) * R + .1; A.ops.push({ solid: true, o: {}, x0: a - q, x1: a + q, v0: 0, v1: f.h + .6 }); } return round(L)(A);
+    } return null;
+  }
+  /** The hand-made piece of land at a point: paths first, then the smallest. */
+  groundAt(x, z) { let b = null; for (const q of this.G.values()) if (q.d(x, z) < (q.kind === 'path' ? .1 : 0)) { const a = q.kind === 'path' ? 0 : q.a * q.b; if (!b || a < b.a) b = { a, id: q.id }; } return b?.id || null; }
+  /** Places people walk out of: gates (both ways), doors, the foot of stairs, the head of a dock, a bridge end on land. */
+  doorways() {
+    if (this._dw) return this._dw; const D = []; for (const o of this.s.openings) { if (o.kind !== 'gate' && o.kind !== 'door') continue; const a = this.openingAt(o); if (!a) continue; const out = o.kind === 'gate' ? this.gateT(a.wall) / 2 - a.wall.t / 2 + .1 : .35, add = (id, sg, k) => D.push({ id, x: a.p[0] + a.nx * k, z: a.p[2] + a.nz * k, nx: a.nx * sg, nz: a.nz * sg, name: o.kind }); const br = [...this.B.values()].filter(b => b.gate.id === o.id), front = br.some(b => Math.cos(b.rot - a.rot) > 0), back = br.some(b => Math.cos(b.rot - a.rot) < 0); if (!front) add(o.id, 1, out); if (o.kind === 'gate' && !back) add(o.id + 'b', -1, -a.wall.t - out); }
+    for (const e of this.E.values()) if (e.kind === 'stairs' && !e.foot) D.push({ id: e.id, x: e.start.x, z: e.start.z, nx: -Math.cos(e.start.rot) * e.dir, nz: Math.sin(e.start.rot) * e.dir, name: 'stairs' }); else if (e.kind === 'dock') D.push({ id: e.id, x: e.start.x, z: e.start.z, nx: -e.dx, nz: -e.dz, name: 'dock' }); for (const b of this.B.values()) if (b.docks) D.push({ id: b.id, x: b.p1[0] + b.dx * .5, z: b.p1[2] + b.dz * .5, nx: b.dx, nz: b.dz, name: 'bridge' }); return this._dw = D;
   }
 }
 
@@ -159,9 +164,11 @@ export function pick(plan, o, d) {
     if (k > 0 && k < best.t && u > w.r0 * .7 && u < w.L - w.r1 * .7 && p[1] > -.3 && v < w.h + .7) best = { t: k, type: 'wall', id: w.id, u, v, p, side };
   }
   for (const h of plan.H.values()) {
-    const b = boxHit(o, d, h, h.W / 2, h.D / 2, -.3, h.y + h.H + h.rise * .55); if (!b || b.t >= best.t) continue; let i = b.ax === 0 ? (b.sg > 0 ? 1 : 3) : b.ax === 2 ? (b.sg > 0 ? 0 : 2) : b.q[2] > 0 ? 0 : 2; const [x, y, z] = b.q, f = i === 0 ? x / h.W : i === 1 ? -z / h.D : i === 2 ? -x / h.W : z / h.D;
-    best = { t: b.t, type: 'hall', id: h.id, side: i, s: i + clamp(f + .5, .001, .999), v: y - h.y, p: at(b.t), roof: b.ax === 1 || y - h.y > h.top(i, clamp(f + .5)) };
+    if (h.R) { const top = h.y + h.H + h.crown * .7, ox = o.x - h.x, oz = o.z - h.z, a = d.x * d.x + d.z * d.z, b = ox * d.x + oz * d.z, q = b * b - a * (ox * ox + oz * oz - h.R * h.R); if (q < 0 || a < 1e-8) continue; let k = (-b - Math.sqrt(q)) / a, p = at(k), roof = false; if (p[1] > top) { k = (top - o.y) / d.y; p = at(k); roof = true; if (Math.hypot(p[0] - h.x, p[2] - h.z) > h.R) continue; } if (k < 0 || p[1] < -.3 || k >= best.t) continue; const s = (((Math.atan2(p[0] - h.x, p[2] - h.z) - h.r) / TAU * 4 + .5) % 4 + 4) % 4, v = p[1] - h.y; best = { t: k, type: 'hall', id: h.id, side: Math.floor(s), s, v, p, roof: roof || v > h.H }; continue; }
+    h.cells.forEach((c, j) => { const b = boxHit(o, d, c, c.W / 2, c.D / 2, -.3, h.y + h.H + c.rise * .55 + h.crown * .8); if (!b || b.t >= best.t) return; const i = b.ax === 0 ? (b.sg > 0 ? 1 : 3) : b.ax === 2 ? (b.sg > 0 ? 0 : 2) : b.q[2] > 0 ? 0 : 2, [x, y, z] = b.q, f = i === 0 ? x / c.W : i === 1 ? -z / c.D : i === 2 ? -x / c.W : z / c.D, s = h.wallOf(j, i, clamp(f + .5, .001, .999));
+      best = { t: b.t, type: 'hall', id: h.id, side: Math.floor(s), s, v: y - h.y, p: at(b.t), roof: b.ax === 1 || y - h.y > c.top(i, clamp(f + .5)) }; });
   }
+  for (const e of plan.E.values()) for (const f of e.boxes) { const b = boxHit(o, d, f, f.hx, f.hz, f.y0, f.y1); if (b && b.t < best.t) best = { t: b.t, type: 'extra', id: e.id, p: at(b.t) }; }
   for (const b of plan.X.values()) {
     const c = Math.cos(b.rot), s = Math.sin(b.rot), f = { x: b.p0[0], z: b.p0[2], c, s }, mid = { x: b.p0[0] + b.nx * b.L, z: b.p0[2] + b.nz * b.L, c, s }; let q = null;
     if (!b.link) q = boxHit(o, d, mid, b.w * .62, .5, b.y0 + b.base, b.y0 + b.yT * .92);
@@ -172,14 +179,17 @@ export function pick(plan, o, d) {
     const down = y => at((y - o.y) / d.y); let g = null; for (const L of plan.land.terraces()) { const p = down(L.e), t = (L.e - o.y) / d.y; if (L.d(p[0], p[2]) < 0 && t < best.t && (!g || t < g.t)) g = { t, p, e: L.e }; } const k = -o.y / d.y; if (!g) g = { t: k, p: at(k), e: 0 }; const flat = g.p;
     if (g.t < best.t) best = { t: g.t, type: 'ground', p: g.p, e: g.e };
     for (const B of plan.B.values()) { const t = (mix(B.e0, B.e1, .5) - o.y) / d.y, p = at(t), rx = p[0] - B.p0[0], rz = p[2] - B.p0[2], al = rx * B.dx + rz * B.dz, ac = rx * B.dz - rz * B.dx; if (t <= best.t + .2 && al > .2 && al < B.L && Math.abs(ac) < B.w * .6) best = { t, type: 'bridge', id: B.id, p }; }
-    best.ground = flat; best.e ??= g.e; // plan position under the cursor even when masonry is in front
+    best.ground = flat; best.e ??= g.e; best.under = plan.groundAt(flat[0], flat[2]); // plan position under the cursor even when masonry is in front
   }
   return best;
 }
 
+/** Take a part away, with everything that stands on it or belongs to it. */
 export function remove(S, id) {
-  const n = clone(tidy(S)); n.towers = n.towers.filter(t => t.id !== id); n.halls = n.halls.filter(h => h.id !== id); const T = new Set(n.towers.map(t => t.id)); n.walls = n.walls.filter(w => w.id !== id && T.has(w.a) && T.has(w.b));
-  const H = new Set([...T, ...n.walls.map(w => w.id), ...n.halls.map(h => h.id)]); n.openings = n.openings.filter(o => o.id !== id && H.has(o.host)); n.braces = n.braces.filter(b => b.id !== id && H.has(b.host)); const O = new Set(n.openings.map(o => o.id)); n.bridges = n.bridges.filter(b => b.id !== id && O.has(b.gate)); return n;
+  const n = clone(tidy(S)); n.grounds = n.grounds.filter(g => g.id !== id); n.towers = n.towers.filter(t => t.id !== id); n.halls = n.halls.filter(h => h.id !== id); const T = new Set(n.towers.map(t => t.id)); n.walls = n.walls.filter(w => w.id !== id && T.has(w.a) && T.has(w.b));
+  const H = new Set([...T, ...n.walls.map(w => w.id), ...n.halls.map(h => h.id)]); n.extras = n.extras.filter(e => e.id !== id && (!e.host || H.has(e.host))); const E = new Set(n.extras.map(e => e.id)); n.openings = n.openings.filter(o => o.id !== id && H.has(o.host) && (!o.by || E.has(o.by))); n.braces = n.braces.filter(b => b.id !== id && H.has(b.host)); const O = new Set(n.openings.map(o => o.id)); n.bridges = n.bridges.filter(b => b.id !== id && O.has(b.gate));
+  const D = new Set([...O, ...[...O].map(o => o + 'b'), ...E, ...n.bridges.map(b => b.id)]); n.grounds = n.grounds.filter(g => g.kind !== 'path' || (D.has(g.from) && (!g.to || D.has(g.to)))); return n;
 }
-export const KEYS = ['towers', 'walls', 'openings', 'bridges', 'halls', 'braces'];
+/** Takes out docks that no longer reach water and paths whose doorway is gone, after an edit. P: the plan of S. */
+export function strand(S, P) { const lost = S.extras.filter(e => !P.E.get(e.id)), ways = S.grounds.filter(g => g.kind === 'path'); if (ways.length) { const D = new Set(P.doorways().map(d => d.id)); lost.push(...ways.filter(g => !D.has(g.from) || g.to && !D.has(g.to))); } return { S: lost.reduce((n, e) => remove(n, e.id), S), lost }; }
 export const find = (S, id) => { for (const k of KEYS) { const o = S[k]?.find(x => x.id === id); if (o) return { o, list: k }; } return null; };

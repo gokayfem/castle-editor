@@ -131,7 +131,7 @@ export default defineStyle({
   },
   glsl: {
     lib: LIB + GL + `
-float wH(vec2 w,float d){vec2 q=across(w);float r1=d+(nz(w*.5)-.5)*.5;return nz(q*vec2(.5,1.5)+uTime*vec2(.05,.04))*.05+nz2(q*vec2(1.2,2.6)-uTime*vec2(.06,.09))*.014+sin(r1*9.-uTime*1.5)*exp(-r1*1.4)*.012;}`,
+float wH(vec2 w,float d){vec2 q=camQ(w);float r1=d+(nz(w*.5)-.5)*.5;return nz(q*vec2(.5,1.5)+uTime*vec2(.05,.04))*.05+nz2(q*vec2(1.2,2.6)-uTime*vec2(.06,.09))*.014+sin(r1*9.-uTime*1.5)*exp(-r1*1.4)*.012;}`,
     // sunlit valley after refs/15: giant trunks sinking into pale light, cliffs with thin falls, a leaf-roofed spire
     sky: SKYL + `
 /// how much of the open sky lies behind this point. gaps sit at x = 4, 36, 68
@@ -195,7 +195,7 @@ void surface(P p,inout S s){surface0(p,s);
  if(p.aux<0.)s.emi+=s.alb*${C('#ffcf70')}*-p.aux*1.2;
 }`,
     shade: `vec3 shade(P p,inout S s){
- if(p.m==M_WATER){vec2 sh=shore(p.w.xz);vec2 d=s.n.xz,q=across(p.w.xz);
+ if(p.m==M_WATER){vec2 sh=shore(p.w.xz);vec2 d=s.n.xz,q=camQ(p.w.xz);
   float a=nz(q*vec2(.10,.14)+2.),b=nz2(q*vec2(.35,.7)+uTime*.02),cl=nz(p.w.xz*.55+d*3.+uTime*.03);
   vec3 c=mix(${C('#86adb3')},${C('#a0c0c1')},sat(a*1.3-.15));c*=.97+.06*b;c=mix(${C('#53798e')}*(.9+.2*b),c,p.sh);
   vec2 md=d*vec2(.05,.12);vec3 m=(mirror(md)*2.+mirror(md+vec2(.0,.012))+mirror(md-vec2(.0,.012))+mirror(md+vec2(.004,.024))+mirror(md-vec2(.004,.024)))/6.;float ms=smoothstep(.02,.10,distance(m,${C('#8fb0b3')}));

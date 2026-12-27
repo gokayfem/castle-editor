@@ -193,14 +193,14 @@ float bell2(vec2 r,vec2 c,vec2 k){vec2 d=(r-c)*k;return exp(-dot(d,d));}
 /// one smooth ring stroke on the level sets of q. dk: world width of one step. x line, y stroke body 0..1, z ring id
 vec3 ringArc(vec2 w,float q,float dk,float f,float keep,float soft,float wd,float sd){float id=floor(q),e=abs(fract(q)-.5)*dk;float n=nz(w*f+vec2(5.7,3.1)*id+sd)*.72+nz(w*f*.6+floor(id*.5)*7.3+sd*3.)*.28;float T=smoothstep(keep,keep+soft,n),h=wd*T,aa=max(.012,fwidth(q)*dk*.75);return vec3(smoothstep(h+aa,max(h-aa,0.),e)*sat(h/aa*1.4),T,id);}
 vec3 shade(P p,inout S s){
- if(p.m==M_WATER){vec2 w=p.w.xz,r=refp(w);vec2 sh=shore(w);float fk=farK(),d=sh.y;
+ if(p.m==M_WATER){vec2 w=p.w.xz,pg=pageQ(w),r=refq(pg);vec2 sh=shore(w);float fk=farK(),d=sh.y;
   vec2 sq=skyQ(gl_FragCoord.xy/uRes);float fs=farShore(sq.x)+(1.-fk)*1.2,fd=fs-sq.y;if(fd<0.)return bankCol(sq);
-  vec2 u=across(w);vec3 pap=${C('#f1e7d5')}*(.97+.05*nz(w*2.));float gr=grain(w*3.6);
+  vec2 u=camQ(w);vec3 pap=${C('#f1e7d5')}*(.97+.05*nz(w*2.));float gr=grain(w*3.6);
   // rings: distance to the rock, opening out as they travel. The ridge between two rocks is left clean
   float wd=d+(nz(w*.10+3.)-.5)*1.5*smoothstep(.8,5.,d);float q=2.9*log(1.+max(wd,0.)/1.3)-uTime*.03,dk=(1.3+max(wd,0.))/2.9;
   vec2 gx=vec2(shore(w+vec2(.3,0.)).y-shore(w-vec2(.3,0.)).y,shore(w+vec2(0.,.3)).y-shore(w-vec2(0.,.3)).y)/.6;float clean=smoothstep(.62,.88,length(gx));
   // sheet: bare paper top left and bottom right, the wash lapping over it in long smooth tongues
-  float tng=(nz(vec2(u.x*.085+.25*sin(u.y*.4),u.y*.21+3.))-.5)*1.1;float bare=max(smoothstep(.34,.0,r.x*.62+r.y*1.25-.02),smoothstep(.0,.30,r.x*.9+r.y*1.1-1.72));float v=1.-bare*1.25*(1.-fk)+tng*.55*(1.-fk);
+  float tng=(nz(vec2(pg.x*.085+.25*sin(pg.y*.4),pg.y*.21+3.))-.5)*1.1;float bare=max(smoothstep(.34,.0,r.x*.62+r.y*1.25-.02),smoothstep(.0,.30,r.x*.9+r.y*1.1-1.72));float v=1.-bare*1.25*(1.-fk)+tng*.55*(1.-fk);
   float vm=smoothstep(.300,.318,v)+(1.-smoothstep(.0,.012,abs(v-.215)-.030-.03*nz(u*vec2(.2,.5))))*.75*step(v,.300);
   // washes laid wet: big soft pools of tone, a few drying edges
   float n1=nz(w*.13+vec2(uTime*.004,2.))*.7+nz2(w*.31+6.)*.3,n2=nz(w*.21+11.)*.65+nz2(w*.55)*.35;

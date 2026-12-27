@@ -102,7 +102,7 @@ void surface(P p,inout S s){vec3 w=p.w;float n=nz3(w*1.4,p.gn),b2=nz3(w*4.3+7.,p
  else if(p.m==M_GLASS){s.alb=mix(${C('#4a2f2c')},${C('#7a4a33')},step(.5,fract(p.l.y*3.))*.4);}
  else if(p.m==M_METAL){s.alb=${C('#4a5a78')};}
  else if(p.m==M_CLOTH){s.alb=${C('#3f6fae')};}
- else if(p.m==M_WATER){vec2 q=camQ(w.xz),qa=across(w.xz),sh=shore(w.xz);float hz=toHz(),lowv=1.-smoothstep(.80,.96,uView.y),br=brush(q*vec2(.24,.26)+vec2(uTime*.02,0.));
+ else if(p.m==M_WATER){vec2 q=camQ(w.xz),qa=q,sh=shore(w.xz);float hz=toHz(),lowv=1.-smoothstep(.80,.96,uView.y),br=brush(q*vec2(.24,.26)+vec2(uTime*.02,0.));
   float up=-q.y;vec3 c=mix(${C('#3372ac')},${C('#3f7fb6')},br);c=mix(c,${C('#2a619a')},smoothstep(.46,.62,nz(q*vec2(.09,.2)+5.))*.60);
   c=mix(c,${C('#28648f')},smoothstep(-6.,-15.,up-q.x*.35)*.65*(1.-lowv));c=mix(c,${C('#6fa9cf')},smoothstep(9.,30.,up-q.x*.6)*.8*(1.-lowv));c=mix(c,mix(${C('#2266b0')},${C('#2f7cc4')},br),smoothstep(7.,2.,hz)*lowv);c=mix(c,${C('#a6d3ec')},exp(-hz*2.2)*lowv*.62);c=mix(c,${C('#5d9fc6')},smoothstep(.56,.60,nz(vec2(q.x*.16+q.y*.05,q.y*.75)+vec2(1.5,3.)))*smoothstep(2.,9.,up)*.45);
   float tq=smoothstep(.40,.60,nz(qa*vec2(.12,.2)+vec2(7.,2.2))*.5+.36*smoothstep(8.,1.,sh.y)+.12*smoothstep(-3.,9.,qa.y))*mix(.92,.40,smoothstep(3.5,9.,sh.y));vec3 tc=mix(${C('#2b7c90')},${C('#4ba3a4')},smoothstep(.36,.62,br));tc=mix(tc,${C('#28709a')},smoothstep(.52,.66,nz2(q*vec2(.16,.3)+vec2(2.7,8.)))*.60);tc=mix(tc,${C('#8cc9ae')},smoothstep(.60,.68,nz(w.xz*.55+3.))*smoothstep(5.,1.5,sh.y)*.30);c=mix(c,tc,tq);

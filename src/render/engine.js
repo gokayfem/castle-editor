@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { NOISE, TEX, VERT, FRAG_HEAD, FRAG_SKYFN, SKYQ, FRAG_LIGHT, FRAG_DEFAULTS, FRAG_MAIN, DEPTH_FRAG, matDefs, lin } from './common.glsl.js';
 import * as PG from './post.glsl.js';
 
-const HF = THREE.HalfFloatType, V3 = THREE.Vector3;
+const HF = THREE.HalfFloatType, V3 = THREE.Vector3, TAU = Math.PI * 2;
 const fsTri = new THREE.BufferGeometry(); fsTri.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
 const raw = (vertexShader, fragmentShader, uniforms, o = {}) => new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader, fragmentShader, uniforms, depthTest: false, depthWrite: false, ...o });
 const u = v => ({ value: v });
@@ -34,7 +34,7 @@ export class Engine {
     this.downCam = new THREE.OrthographicCamera(-32, 32, 32, -32, .1, 100); this.downCam.layers.set(2); this.center = new V3(0, 1, 2); this.radius = 17;
     this.U = { uTime: u(0), uPop: u(1), uPopC: u(new V3()), uWater: u(-1.25), uClip: u(new THREE.Vector4(0, 0, 0, 1)), uFrame: u(0), uPassKind: u(0), uGhost: u(0), uGhostC: u(new V3()), uGhostR: u(0), uFocus: u(20), uPx: u(.001), uFog: u(0),
       uCam: u(new V3()), uSun: u(new V3(0, 1, 0)), uSunCol: u(new V3(1, 1, 1)), uSky: u(new V3(.3, .3, .4)), uGnd: u(new V3(.2, .2, .2)), uAccent: u(new V3(1, .6, .2)), uRes: u(new THREE.Vector2()),
-      tShore: u(this.shoreRT.texture), uShoreC: u(new THREE.Vector4(0, 0, 64, 0)), uView: u(new THREE.Vector4(0, 9, 24, 1)), tMirror: u(null), tEnv: u(this.envRT.texture), tShadow: u(sh.depthTexture), uShadowVP: u(new THREE.Matrix4()), uLightVP: u(new THREE.Matrix4()), uShadowSoft: u(.0011), uVM: u(new THREE.Matrix4()), tNoise: u(this.noise[0].texture), tGrain: u(this.noise[1].texture), tVal: u(valueTile()), uIVP: u(new THREE.Matrix4()) };
+      tShore: u(this.shoreRT.texture), uShoreC: u(new THREE.Vector4(0, 0, 64, 0)), uView: u(new THREE.Vector4(0, 9, 24, 1)), uAnch: u([new THREE.Vector4(), new THREE.Vector4()]), uHz: u(new THREE.Vector4(15, 0, 0, 0)), uFade: u(0), tMirror: u(null), tEnv: u(this.envRT.texture), tShadow: u(sh.depthTexture), uShadowVP: u(new THREE.Matrix4()), uLightVP: u(new THREE.Matrix4()), uShadowSoft: u(.0011), uVM: u(new THREE.Matrix4()), tNoise: u(this.noise[0].texture), tGrain: u(this.noise[1].texture), tVal: u(valueTile()), uIVP: u(new THREE.Matrix4()) };
   }
   bakeNoise() {
     this.noise = [0, 1].map(k => { const t = new THREE.WebGLRenderTarget(1024, 1024, { type: THREE.UnsignedByteType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, depthBuffer: false, anisotropy: 2 }); const m = raw(PG.FSV, PG.BAKE_NOISE, { uKind: u(k) }); this.blit(m, t); m.dispose(); return t; });
@@ -45,23 +45,25 @@ export class Engine {
   materials(st) {
     const g = st.glsl, U = this.U;
     if (!st._mat) {
-      const defs = matDefs + '\n' + (g.defines || '') + (g.cut ? '\n#define HAS_CUT' : '') + '\n', decl = defs + NOISE + TEX;
+      const see = st.glass?.length ? '\n#define GLASS_IDS ' + st.glass.map(k => 'vM==M_' + k).join('||') + '\n' : '', defs = matDefs + see + '\n' + (g.defines || '') + (g.cut ? '\n#define HAS_CUT' : '') + '\n', decl = defs + NOISE + TEX;
       const vs = d => (d ? '#define DEPTH\n' : '') + matDefs + '\n' + (g.vertDecl ? NOISE + TEX : '') + VERT.replace('STYLE_VERT_DECL', g.vertDecl || '').replace('STYLE_VERT_BODY', g.vert || '');
       const cut = (g.cut || '') + FRAG_DEFAULTS, skyDecl = (g.lib || '') + g.sky;
       const fs = decl + FRAG_HEAD.replace('precision highp float;', 'precision highp float;') + 'uniform mat4 uVM;' + cut + FRAG_SKYFN + SKYQ + skyDecl + FRAG_LIGHT + (g.shade || 'vec3 shade(P p,inout S s){return shadeBase(p,s);}') + (g.haze || 'vec3 haze(vec3 c,P p){return c;}') + g.surface + FRAG_MAIN;
       const P = 'precision highp float;precision highp int;precision highp sampler2DShadow;\n';
       st._mat = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: vs(false), fragmentShader: P + fs, uniforms: U, side: THREE.DoubleSide }); st._mat.name = st.id;
+      // see-through materials (st.glass) are drawn after everything else, far sides first, blended over the finished scene
+      if (see) st._glass = [THREE.BackSide, THREE.FrontSide].map(side => new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: vs(false), fragmentShader: '#define GLASSPASS\n' + P + fs, uniforms: U, side, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }));
       st._depth = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: vs(true), fragmentShader: P + decl + DEPTH_FRAG.replace('DEFAULTS', cut), uniforms: U, side: THREE.DoubleSide });
       const SK = P + decl + `in vec2 vUv;uniform vec4 uView;uniform float uTime,uFocus;uniform vec3 uCam,uSun,uSunCol,uSky,uGnd;uniform vec2 uRes;uniform mat4 uIVP;uniform int uPassKind;` + SKYQ + skyDecl;
       st._sky = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: PG.FSV.replace('1.,1.);}', '.999999,1.);}'), depthWrite: false, depthTest: true, uniforms: U,
-        fragmentShader: SK + `layout(location=0) out vec4 oC;layout(location=1) out vec4 oN;layout(location=2) out vec4 oI;void main(){vec4 q=uIVP*vec4(vUv*2.-1.,.5,1.);vec3 rd=normalize(q.xyz/q.w-uCam);oC=vec4(max(sky(rd,uPassKind==1?vec2(-1.):vUv),0.),1.);oN=vec4(0.,0.,1.,800.);oI=vec4(31./32.,0.,0.,0.);}` });
-      st._envm = raw(PG.FSV, SK + `out vec4 o;void main(){float a=(vUv.x-.5)*TAU,e=(vUv.y-.5)*PI;vec3 d=vec3(sin(a)*cos(e),sin(e),-cos(a)*cos(e));vec3 c=sky(vec3(d.x,abs(d.y),d.z),vec2(-1.));if(d.y<0.)c=mix(c,uGnd*1.6,smoothstep(0.,-.25,d.y));o=vec4(min(c,vec3(8.)),1.);}`, U);
+        fragmentShader: SK + `layout(location=0) out vec4 oC;layout(location=1) out vec4 oN;layout(location=2) out vec4 oI;void main(){vec4 q=uIVP*vec4(vUv*2.-1.,.5,1.);vec3 rd=normalize(q.xyz/q.w-uCam);gAz=uView.x;oC=vec4(max(sky(rd,uPassKind==1?vec2(-1.):vUv),0.),1.);oN=vec4(0.,0.,1.,800.);oI=vec4(31./32.,0.,0.,0.);}` });
+      st._envm = raw(PG.FSV, SK + `out vec4 o;void main(){float a=(vUv.x-.5)*TAU,e=(vUv.y-.5)*PI;vec3 d=vec3(sin(a)*cos(e),sin(e),-cos(a)*cos(e));gAz=uView.x;vec3 c=sky(vec3(d.x,abs(d.y),d.z),vec2(-1.));if(d.y<0.)c=mix(c,uGnd*1.6,smoothstep(0.,-.25,d.y));o=vec4(min(c,vec3(8.)),1.);}`, U);
       st._ins = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: vs(true), fragmentShader: P + `in vec3 vL;in vec4 vD;flat in int vM;in float vClip;out vec4 o;void main(){if(vClip<0.)discard;o=vec4(gl_FrontFacing?1.:-1.);}`, uniforms: U, side: THREE.DoubleSide, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, transparent: true });
       st._fin = raw(PG.FSV, PG.FINISH_HEAD.replace('uniform', '\n' + matDefs + '\nuniform') + (g.finish || 'vec3 finish(vec2 u){return sample_(u);}') + PG.FINISH_MAIN, { ...this.postU() });
     }
   }
   /** Compile without stalling the page (KHR_parallel_shader_compile where available). */
-  async warm(st) { this.materials(st); const s = new THREE.Scene(), g = this.warmGeo ||= new THREE.BoxGeometry(1, 1, 1); for (const k of ['_mat', '_depth', '_sky', '_envm', '_fin', '_ins']) s.add(new THREE.Mesh(g, st[k])); try { await this.r.compileAsync(s, this.cam); } catch { /* compiled on first use instead */ } }
+  async warm(st) { this.materials(st); const s = new THREE.Scene(), g = this.warmGeo ||= new THREE.BoxGeometry(1, 1, 1); for (const m of [st._mat, st._depth, st._sky, st._envm, st._fin, st._ins, ...(st._glass || [])]) s.add(new THREE.Mesh(g, m)); try { await this.r.compileAsync(s, this.cam); } catch { /* compiled on first use instead */ } }
   setStyle(st) {
     this.style = st; this.materials(st); const U = this.U;
     const s = st.sun, az = s.az * Math.PI / 180, el = s.el * Math.PI / 180;
@@ -73,11 +75,11 @@ export class Engine {
   }
   postU() { return { uRes: u(new THREE.Vector2()), uTime: this.U.uTime, uFocus: this.U.uFocus, tCol: u(null), tNor: u(null), tId: u(null), tTen: u(null), tRaw: u(null), tNoise: this.U.tNoise, tGrain: this.U.tGrain, uS: u(1), uCam: this.U.uCam, uSun: this.U.uSun, uIVP: this.U.uIVP, uView: this.U.uView }; }
   mesh(geo, o = {}) {
-    const m = new THREE.Mesh(geo, this.style._mat); m.userData = { ghost: 0, pop: 1, popC: new V3(), gc: new V3(), gr: 0, frame: 0, ...o }; if (o.shadow !== false && !o.frame) m.layers.enable(1); if (o.shore) m.layers.enable(2); if (o.noCull || o.frame) m.frustumCulled = false; if (o.order) m.renderOrder = o.order;
+    const m = new THREE.Mesh(geo, geo.groups.length ? [this.style._mat, ...this.style._glass] : this.style._mat); m.userData = { ghost: 0, pop: 1, popC: new V3(), gc: new V3(), gr: 0, frame: 0, ...o }; if (o.shadow !== false && !o.frame) m.layers.enable(1); if (o.shore) m.layers.enable(2); if (o.noCull || o.frame) m.frustumCulled = false; if (o.order) m.renderOrder = o.order;
     const U = this.U; m.onBeforeRender = (r, s, c, g, mat) => { const d = m.userData; U.uGhost.value = d.ghost || d.sel || 0; U.uPop.value = d.pop; U.uPopC.value.copy(d.popC); if (!d.ghost && d.sel && d.sr) { U.uGhostC.value.set(...d.sc); U.uGhostR.value = d.sr; } else { U.uGhostC.value.copy(d.gc); U.uGhostR.value = d.ghost ? d.gr : 0; } U.uFrame.value = d.frame ? 1 : 0; mat.uniformsNeedUpdate = true; }; return m;
   }
   aimSun() { const U = this.U, c = this.sunCam, r = this.radius; c.left = c.bottom = -r; c.right = c.top = r; c.near = 1; c.far = 120; c.position.copy(U.uSun.value).multiplyScalar(60).add(this.center); c.up.set(0, 1, 0); c.lookAt(this.center); c.updateProjectionMatrix(); c.updateMatrixWorld(); U.uShadowVP.value.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); U.uLightVP.value.copy(U.uShadowVP.value); this.shadowDirty = true; }
-  setBounds(cx, cz, r) { this.center.set(cx, 1, cz); this.reach = r; this.radius = Math.max(13, r); this.aimSun(); }
+  setBounds(cx, cz, r, discs = []) { this.center.set(cx, 1, cz); this.reach = r; this.discs = discs; this.radius = Math.max(13, r); this.aimSun(); }
   /** Distance to the waterline: slice the solids at water level (front minus back faces above it), then jump-flood. */
   bakeShore(water) {
     const { r, U, scene, downCam: c, style: st } = this, N = 1024; U.uWater.value = water; c.position.set(this.center.x, 60, this.center.z); c.up.set(0, 0, -1); c.lookAt(this.center.x, 0, this.center.z); c.updateMatrixWorld(); U.uShoreC.value.set(this.center.x, this.center.z, 64, 0);
@@ -101,12 +103,24 @@ export class Engine {
     let m = this.pmat[name]; if (!m) { const U = { uRes: u(new THREE.Vector2()), uTime: this.U.uTime, uFocus: this.U.uFocus, tNoise: this.U.tNoise, tGrain: this.U.tGrain }; for (const k in vals) U[k] = u(null); m = this.pmat[name] = raw(PG.FSV, frag, U); }
     for (const k in vals) m.uniforms[k].value = vals[k]; const t = target; m.uniforms.uRes.value.set(t ? t.width : this.ow, t ? t.height : this.oh); this.blit(m, t);
   }
+  /** Distance from the pivot to the horizon: the same at every angle, so it stays put while the camera turns, and past everything that is built. */
+  horizon(st, f, dt) { let r = st.horizon ?? 30; for (const d of this.discs || []) r = Math.max(r, Math.hypot(d[0] - f.x, d[1] - f.z) + d[2] - .25); const same = this.hzOf === st.id && !this.still; this.hzOf = st.id; return this.hz = same ? this.hz + (r - this.hz) * (1 - Math.exp(-dt * 7)) : r; }
+  /** Patterns on the water are laid out for one angle and carried round with the island (see anchor() in common.glsl.js). Once the camera has
+   *  turned a little, a fresh layout fades in; when it rests, the layout for exactly that angle does. */
+  turn(az, f, hz, dt) {
+    const U = this.U, [a, b] = U.uAnch.value, wrap = x => x - TAU * Math.round(x / TAU), off = v => Math.max(Math.abs(wrap(az - v.x)) / .13, Math.hypot(v.y - f.x, v.z - f.z) / 3), set = (v, x) => v.set(x, f.x, f.z, 0); this.round = this.still || this.round === undefined ? az : this.round + wrap(az - this.round); U.uHz.value.set(hz, f.x, f.z, this.round);
+    if (this.still || !this.was) { const l = this.lay || [0, 0, 0]; set(a, az + l[0]); set(b, az + l[1]); this.fade = 0; U.uFade.value = l[2]; this.was = new THREE.Vector4(az, f.x, f.z); return; }
+    const w = wrap(az - this.was.x), calm = off(this.was) < .004; this.was.set(az, f.x, f.z, 0); this.spin = (this.spin || 0) + (w / Math.max(dt, .004) - (this.spin || 0)) * Math.min(1, dt * 12); const v = Math.abs(this.spin);
+    if (this.fade > 0) { this.fade += dt * Math.max(2.4, v * 5); if (this.fade >= 1) { a.copy(b); this.fade = 0; } }
+    if (!(this.fade > 0)) { const o = off(a); if (o > .8 || calm && o > .003) { const g = this.goalAz === undefined ? this.spin * .35 : wrap(this.goalAz - az); set(b, calm ? az : az + Math.max(-.11, Math.min(.11, g))); this.fade = 1e-3; } else if (calm && o > 0) set(a, az); }
+    U.uFade.value = this.fade;
+  }
   /** Keep the current frame to wipe from when the style changes. */
   snapshot() { if (!this.RT.F) return; this.prev?.dispose(); this.prev = new THREE.WebGLRenderTarget(this.W, this.H, { depthBuffer: false }); this.pass('copy', PG.OUT, { tCol: this.RT.F.texture, tPrev: null, uFx: 0, uWipe: 1, uPix: 0, uOut: new THREE.Vector2(1, 1), uSrc: new THREE.Vector2(this.W, this.H) }, this.prev); this.wipe = 0; }
 
   render(dt, target = null) {
     const { r, U, RT, style: st, cam, scene } = this, p = st.post || {}; r.info.reset(); this.time += dt; U.uTime.value = this.time;
-    cam.updateMatrixWorld(); const cp = cam.position; U.uCam.value.copy(cp); U.uVM.value.copy(cam.matrixWorldInverse); U.uFocus.value = cp.distanceTo(this.focus || new V3(0, 2, 0)); const th = Math.tan(cam.fov * Math.PI / 360), fo = this.focus || new V3(); { const fx = fo.x - cp.x, fz = fo.z - cp.z, fl = Math.hypot(fx, fz) || 1, far = (this.center.x - fo.x) * fx / fl + (this.center.z - fo.z) * fz / fl + (this.reach || 0), hz = Math.max(st.horizon ?? 30, far), q = new V3(fo.x + fx / fl * hz, U.uWater.value, fo.z + fz / fl * hz).project(cam); U.uView.value.set(Math.atan2(cp.x - fo.x, cp.z - fo.z), q.y * .5 + .5, 2 * th * cp.distanceTo(fo), cam.aspect); } U.uPx.value = 2 * th / this.H; U.uRes.value.set(this.W, this.H);
+    cam.updateMatrixWorld(); const cp = cam.position; U.uCam.value.copy(cp); U.uVM.value.copy(cam.matrixWorldInverse); U.uFocus.value = cp.distanceTo(this.focus || new V3(0, 2, 0)); const th = Math.tan(cam.fov * Math.PI / 360), fo = this.focus || new V3(); { const fx = fo.x - cp.x, fz = fo.z - cp.z, fl = Math.hypot(fx, fz) || 1, hz = this.horizon(st, fo, dt), q = new V3(fo.x + fx / fl * hz, U.uWater.value, fo.z + fz / fl * hz).project(cam), az = Math.atan2(cp.x - fo.x, cp.z - fo.z); U.uView.value.set(az, q.y * .5 + .5, 2 * th * cp.distanceTo(fo), cam.aspect); this.turn(az, fo, hz - (st.shoreline ?? 0), dt); } U.uPx.value = 2 * th / this.H; U.uRes.value.set(this.W, this.H);
     U.uIVP.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).invert();
     this.frameN = (this.frameN || 0) + 1;
     if (this.shoreDirty !== undefined) { this.bakeShore(this.shoreDirty); this.shoreDirty = undefined; } if (this.shadowDirty || this.frameN % (p.shadowEvery ?? 3) === 0) { this.shadowDirty = false; this.skyMesh.visible = false; scene.overrideMaterial = st._depth; U.uClip.value.set(0, 0, 0, 1); r.setRenderTarget(this.shadowRT); r.clear(); const tx = U.tShadow.value; U.tShadow.value = null; r.render(scene, this.sunCam); U.tShadow.value = tx; scene.overrideMaterial = null; this.skyMesh.visible = true; }

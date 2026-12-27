@@ -2,9 +2,19 @@
 
 [Open the editor](https://gokayfem.github.io/castle-editor/) · [Build and deployment history](https://github.com/gokayfem/castle-editor/actions/workflows/pages.yml)
 
-Pick a part, point at the castle, and the editor works out the fit, previews it, and adds or carves it when you click. One castle, twenty styles.
+Pick a part, point at the castle, and the editor works out the fit, previews it, and adds or carves it when you click. One castle, forty styles.
 
-Parts: towers, walls, gates, bridges, windows, four buildings (hall, chapel, keep, house) that join walls, towers and each other, and four buttresses (flying, double, tracery, stepped). Every part has its own sizes; towers and buildings also have an elevation, which raises the ground under them. Select a part to change it with sliders or handles, or drag it somewhere else.
+Choose **Start from → Crown Harbour** to explore the island from the release film. Select a tower to resize it, use Land to reshape the coast, or switch styles to see the same castle in a different setting. Undo returns to your previous castle.
+
+| Tool | Key | Places |
+|---|---|---|
+| Tower, Wall, Gate, Bridge, Window | 2–6 | The castle itself. A wall joins two towers, a bridge leaves a gate, a window is cut into masonry |
+| Building | 7 | Hall, chapel, keep, house, manor, bell tower, windmill, rotunda. They join walls, towers and each other |
+| Buttress | 8 | Flying, double, tracery, stepped |
+| Extension | 9 | Stairs up to a new doorway, balconies, docks with a boat |
+| Land | L | Ground, hill, cove, path |
+
+1 selects, X removes, Z undoes, 0 resets the view. Every part has its own sizes; towers and buildings also have an elevation, which raises the ground under them. Select a part to change it with sliders or handles, or drag it somewhere else. What depends on a part follows it: a hill carries what stands on it, stairs own the doorway they lead to, and a dock is removed if its water is.
 
 `dist/index.html` is the whole app in a single file. Open it from any web server.
 
@@ -35,16 +45,28 @@ Run `npm test` locally to check the placement solver. Use Chrome with WebGL 2 fo
 | Path | What it does |
 |---|---|
 | `src/core/castle.js` | The castle as data, the plan worked out from it, picking, and the starting scenes |
-| `src/core/fit.js` | `fit()`: turns a pointer hit into a finished new state plus a note |
+| `src/parts/` | One file per part: its data, name, icon, kinds, sliders, handles, and the rule that finds where it goes |
+| `src/core/fit.js` | `fit()`: turns a pointer hit into a finished new state plus a note, using the rules in `src/parts/` |
 | `src/core/dims.js` | Sizes, handles and moving for a part that already stands |
-| `src/core/land.js` | Grows the island, its terraces and the landing rocks from the plan |
-| `src/kit/` | Modelling vocabulary (`lib.js`) and the default parts every style can override (`parts.js`, and `annex.js` for buildings and buttresses) |
+| `src/core/land.js` | Grows the island, its terraces and the landing rocks from the plan, then adds and cuts the land you shaped |
+| `src/core/foot.js` | Building outlines: rectangle, round, L-shaped |
+| `src/kit/` | Modelling vocabulary (`lib.js`) and the default parts every style can override (`parts.js`; `annex.js` for buildings and buttresses; `extras.js` for extensions, paths and special roofs) |
 | `src/render/` | WebGL2 engine: shadows, reflections, AO, ink lines, bloom, paint filters, per-style grade |
 | `src/stage.js` | Rebuilds only parts whose inputs changed, in two workers |
 | `src/styles/NN_name.js` | One file per style: palette, light, geometry hooks and shaders |
 | `src/main.js` | Interface, camera, undo, saving |
 
 The preview is not an approximation. `fit()` returns the complete castle that a click would commit, and the stage draws the parts that differ from the current one.
+
+## Add a part
+
+- **A building:** add an entry to `HALLS` in `src/parts/buildings.js` with its sizes, outline (`foot`), roof (`top`) and the doors and windows it starts with. Walls, doors and tiles come from hooks every style already has, so it works in all forty.
+- **An extension:** add an entry to `EXTRAS` in `src/parts/extra.js` with a `frame` (its geometry facts) and a `fit` (where it goes), and a build function in `src/kit/extras.js`.
+- **Land:** add an entry to `GROUNDS` in `src/parts/ground.js`.
+
+Then run `node tools/sheet.mjs` to see it in every style and `node tools/parts.mjs` to build it in every style and size. Where a style needs its own version, override the hook in that style's `kit`.
+
+A castle is plain data in eight lists. `tidy()` fills in lists that a saved castle does not have, so older saves keep opening.
 
 ## Add a style
 
@@ -54,6 +76,10 @@ Copy any file in `src/styles`, change `id` and `n`, and rebuild. The build finds
 
 A style paints its own sky in `sky(rd, uv)`. `skyQ(uv)` gives world units on screen with y = 0 at the horizon and x turning with the camera; a full turn is 96 units, so patterns that repeat every 96, 48, 32 or 24 units have no seam. When `uv.x < -.5` the caller is the environment map or the mirror pass, which want a simple tone. `horizon` in the style sets how far away the water meets the sky.
 
+## See-through parts and sprites
+
+`glass: ['GLASS', 'FX']` in a style names the materials that are drawn after everything else and blended over it, far sides first. For those, the colour a shader returns is the light added in front and `s.alpha` is how much of what lies behind is held back. `K.motes()` places small camera-facing sprites (snow, fireflies, mist) in material `FX`.
+
 ## Check it
 
 | Command | Checks |
@@ -61,6 +87,9 @@ A style paints its own sky in `sky(rd, uv)`. `skyQ(uv)` gives world units on scr
 | `node tools/shot.mjs 14` | Renders a style beside its gallery reference (needs `refs/gNN.jpg`; `--state=file.json` loads a castle, e.g. `tools/states/sizes.json`) |
 | `node tools/play.mjs` | Places, carves, removes and undoes parts in the running app |
 | `node tools/build-play.mjs` | Adds buildings and buttresses, then sizes, raises and moves parts |
+| `node tools/town-play.mjs` | Shapes land and adds the newer buildings, stairs, a balcony, a dock and a path |
+| `node tools/sheet.mjs` | One scene in all forty styles, side by side |
+| `node tools/parts.mjs` | Builds every part in every style, at normal and extreme sizes, and looks for errors and heavy meshes |
 | `node tools/hallwin.mjs` | Cuts a window into a building and selects buttresses |
 | `node tools/touch.mjs` | The same work on a phone-sized screen, by touch |
 | `node tools/fuzz.mjs 40` | Tens of thousands of random edits, checking that every accepted one leaves a sound castle (`--build` also builds the geometry) |

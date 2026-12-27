@@ -136,7 +136,7 @@ uniform vec3 uCam;uniform vec4 uView;uniform float uFocus;
 #endif
 `,
     lib: LIB + GL + `
-float wH(vec2 w,float d){vec2 q=across(w);float r1=d+(nz(w*.5)-.5)*.5;float ring=sin(r1*8.5-uTime*2.2)*exp(-r1*.62)*smoothstep(.0,.6,d)*(.2+.8*nz(w*.3+uTime*.05));
+float wH(vec2 w,float d){vec2 q=camQ(w);float r1=d+(nz(w*.5)-.5)*.5;float ring=sin(r1*8.5-uTime*2.2)*exp(-r1*.62)*smoothstep(.0,.6,d)*(.2+.8*nz(w*.3+uTime*.05));
  float ch=nz(q*vec2(.7,1.5)+uTime*vec2(.08,.05))*.65+nz2(q*vec2(1.7,3.2)-uTime*vec2(.06,.1))*.35;return ring*.036+ch*.075;}`,
     // misty wood all the way round, after refs/02: trunks fading into green light, leaf sprays, a sunlit gap in every third of the turn
     sky: SKYL + `
@@ -189,17 +189,17 @@ void surface(P p,inout S s){surface0(p,s);if(p.aux<0.)s.emi+=s.alb*${C('#ff9a3c'
     shade: `vec3 shade(P p,inout S s){
  if(p.m==M_WATER){vec2 sh=shore(p.w.xz);vec2 d=s.n.xz;vec2 w=p.w.xz+d*.9;
   // clear, deep pool: navy over the deep, blue-green light where it shallows, round stones on the bed
-  vec2 q0=across(p.w.xz);float lit=mix(.42,1.,p.sh),lf=nz(w*.13+7.)*.75+.25*nz(w*.31+3.),tp=smoothstep(.40,.74,lf),pm=max(smoothstep(2.9,.5,sh.y)*smoothstep(.30,.56,nz(w*.26+11.)),smoothstep(.44,.60,lf)*smoothstep(9.,4.,sh.y));
+  vec2 q0=camQ(p.w.xz);float lit=mix(.42,1.,p.sh),lf=nz(w*.13+7.)*.75+.25*nz(w*.31+3.),tp=smoothstep(.40,.74,lf),pm=max(smoothstep(2.9,.5,sh.y)*smoothstep(.30,.56,nz(w*.26+11.)),smoothstep(.44,.60,lf)*smoothstep(9.,4.,sh.y));
   vec3 c=mix(${C('#0b151a')},${C('#16303a')},smoothstep(.34,.76,nz(w*.17+2.)*.8+.2*nz(w*.5)));c=mix(c,${C('#2b6058')},tp*.60);
   float rp=nz(q0*vec2(.42,1.15)+d*1.5+uTime*vec2(.03,.07))*.7+nz2(q0*vec2(.9,2.6)-uTime*vec2(.04,.08))*.3;c=mix(c,${C('#46616f')},smoothstep(.50,.80,rp)*(.08+.24*smoothstep(.36,.70,nz(p.w.xz*.17+20.))));
   for(int k=0;k<2;k++){float ks=k==0?1.15:2.3;vec4 v=voro(w*ks+float(k)*5.);float r1=hash12(v.zw+3.),rr=mix(.24,.44,hash12(v.zw+6.)),dm=smoothstep(rr,rr*.2,v.x);vec3 pc=mix(${C('#33372e')},${C('#87826a')},hash12(v.zw+9.))*(.55+1.15*dm)*vec3(.80,.95,.85);float ps=step(k==0?.52:.40,r1)*smoothstep(.0,.05,v.y)*pm;c*=1.-.35*ps*smoothstep(rr*1.4,rr,v.x);c=mix(c,pc,ps*smoothstep(rr,rr*.78,v.x)*(k==0?.72:.30));}
   float ca=pow(1.-abs(nz(w*.8+uTime*.08)*2.-1.),6.)*pow(1.-abs(nz2(w*.7-uTime*.06)*2.-1.),2.);c+=${C('#a8dcc8')}*ca*(tp*.16+pm*.14);c*=lit;
-  float nv=sat(dot(s.n,p.V)),f=.05+.95*pow(1.-nv,4.);vec3 m=mirror(d*vec2(.10,.17));float lv=smoothstep(.54,.34,p.V.y),mg=pow(sat(dot(vec3(-p.V.x,p.V.y,-p.V.z),uSun)),6.),mk=smoothstep(.02+mg*.4,.10+mg*.7,distance(m,skyLow(normalize(vec3(-p.V.x,p.V.y,-p.V.z)))));c=mix(c,m,sat(f*mix(.6,1.5,lv)+mix(.02,.12,lv)));c=mix(c,c*.34+m*.22,mk*.72*smoothstep(5.,.5,sh.y));c+=mk*m*vec3(1.5,.8,.35)*mix(smoothstep(.12,.5,m.r-m.g*1.5)*smoothstep(.12,.24,m.g/max(m.r,1e-3))*.6,smoothstep(.10,.35,m.r-m.b*1.5)*smoothstep(.30,.5,m.g/max(m.r,1e-3))*.35,lv);
+  float nv=sat(dot(s.n,p.V)),f=.05+.95*pow(1.-nv,4.);vec3 m=mirror(d*vec2(.10,.17));float gz=smoothstep(.93,.995,normalize(uSun+p.V).y);m*=mix(1.,.55,gz);float lv=smoothstep(.54,.34,p.V.y),mg=pow(sat(dot(vec3(-p.V.x,p.V.y,-p.V.z),uSun)),6.),mk=smoothstep(.02+mg*.4,.10+mg*.7,distance(m,skyLow(normalize(vec3(-p.V.x,p.V.y,-p.V.z)))));c=mix(c,m,sat(f*mix(.6,1.5,lv)+mix(.02,.12,lv)));c=mix(c,c*.34+m*.22,mk*.72*smoothstep(5.,.5,sh.y));c+=mk*m*vec3(1.5,.8,.35)*mix(smoothstep(.12,.5,m.r-m.g*1.5)*smoothstep(.12,.24,m.g/max(m.r,1e-3))*.6,smoothstep(.10,.35,m.r-m.b*1.5)*smoothstep(.30,.5,m.g/max(m.r,1e-3))*.35,lv);
   // rings spreading from the rocks, in long clean arcs
   float q1=sh.y+(nz(p.w.xz*.35)-.5)*.35,rs=.5+.5*sin(q1*15.-uTime*1.8),sec=smoothstep(.44,.64,nz(p.w.xz*.15+3.))*smoothstep(.1,.4,sh.y)*smoothstep(2.7,.7,q1);c*=1.-.26*sec*(1.-rs);c+=${C('#9cc0c4')}*pow(rs,3.)*sec*.085*mix(.5,1.,p.sh);
   // soft sky light lying on the far water, and the low sun's glitter
-  vec2 q=across(p.w.xz);float up=smoothstep(3.,-20.,q.y),col=exp(-pow((q.x+1.5+(nz(vec2(q.y*.14,4.))-.5)*5.)/5.5,2.));c+=${C('#8fbdd0')}*(smoothstep(.36,.78,nz(q*vec2(.34,1.25)+uTime*vec2(.04,.10))*.7+.3*nz2(q*vec2(.8,3.1)-uTime*vec2(.03,.08)))*(.03+.26*col)+.05*col)*up*mix(1.,.6,lv);
-  c+=uSunCol*pow(sat(dot(s.n,normalize(uSun+p.V))),240.)*1.6*p.sh;
+  vec2 q=camQ(p.w.xz);float up=smoothstep(3.,-20.,q.y),col=exp(-pow((q.x+1.5+(nz(vec2(q.y*.14,4.))-.5)*5.)/5.5,2.));c+=${C('#8fbdd0')}*(smoothstep(.36,.78,nz(q*vec2(.34,1.25)+uTime*vec2(.04,.10))*.7+.3*nz2(q*vec2(.8,3.1)-uTime*vec2(.03,.08)))*(.03+.26*col)+.05*col)*up*mix(1.,.6,lv);
+  c+=uSunCol*pow(sat(dot(s.n,normalize(uSun+p.V))),240.)*1.6*mix(1.,.07,gz)*p.sh;
   c+=${C('#bfe0dc')}*smoothstep(.09,.0,sh.x)*.10;
   float hz=toHz();vec2 sq=skyQ(gl_FragCoord.xy/uRes);float gx=gapL(vec2(sq.x,9.));
   c+=mix(${C('#7fa79a')},${C('#f0dfa6')},gx)*smoothstep(.50,.70,nz(q*vec2(.9,2.2)+uTime*vec2(.05,.10))*.6+nz2(q*vec2(1.9,4.4)-uTime*.07)*.4)*smoothstep(13.,1.,hz)*(.10+.40*gx)*lv;

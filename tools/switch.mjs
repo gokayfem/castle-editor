@@ -14,4 +14,4 @@ for (const id of ids) {
   await p.mouse.click(x, y); await calm(); const n1 = await p.evaluate(() => JSON.stringify(app.S).length); await p.keyboard.press('z'); await calm();
   console.log(id.padEnd(14), `switch ${String(t1).padStart(5)}ms`, '|', note, '|', n1 !== n0 ? 'edited+undone' : 'NO EDIT', errs.length ? '| ERR ' + [...new Set(errs)].slice(0, 2).join(' // ') : '');
 }
-await b.close();
+await Promise.race([b.close(), new Promise(r => setTimeout(r, 4000))]); process.exit();

@@ -9,7 +9,7 @@ import { smax } from '../core/rng.js';
 
 const T = .34, RC = .13;
 /** Rounded rectangle walked counter-clockwise from the front left corner. */
-function outline(W, D) {
+export function outline(W, D) {
   const S = [W, D, W, D].map(x => x - 2 * RC), A = RC * PI / 2, st = []; let u = 0; for (const s of S) { st.push(u); u += s + A; }
   const at = q => { q = (q % u + u) % u; let i = 3; while (i > 0 && st[i] > q) i--; const a = q - st[i], o = i % 2 ? D / 2 : W / 2, L = S[i], x = a <= L ? a - L / 2 : L / 2, f = clamp((a - L) / A, 0, 1) * PI / 2, z = i % 2 ? W / 2 : D / 2; return { i, x: x + Math.sin(f) * RC, z: z - RC + Math.cos(f) * RC, nx: Math.sin(f), nz: Math.cos(f), f: clamp((x + RC * Math.sin(f)) / (2 * o) + .5) }; };
   return { len: u, st, S, at, map(q, w) { const p = at(q), x = p.x + p.nx * w, z = p.z + p.nz * w, c = [1, 0, -1, 0][p.i], s = [0, 1, 0, -1][p.i]; return [x * c + z * s, -x * s + z * c]; } };
@@ -40,8 +40,8 @@ export const ANNEX = {
 
   // ---- roofs
   hallRoof(g, c) {
-    const { k, rise, lean, W, D, H, kind } = c; if (!rise) return k.keepTop(g, c); if (lean) return k.leanRoof(g, c);
-    k.gable(g, c, { L: W, D, y: H, rise }); k.roofDeco?.(g, c); if (kind === 'chapel') k.fleche?.(g, c); if (kind === 'house' || kind === 'hall') k.chimney?.(g, c, [W * .27, H + rise * .45, -D * .2], rise * .85 + .35); if (kind === 'hall') for (const x of W > 4.4 ? [-W * .27, W * .02] : [0]) k.dormer?.(g, c, x);
+    const { k, rise, lean, W, D, H, kind } = c; if (c.top) return k[c.top](g, c); if (!rise) return k.keepTop(g, c); if (lean) return k.leanRoof(g, c);
+    k.gable(g, c, { L: W, D, y: H, rise }); k.roofDeco?.(g, c); if (kind === 'chapel') k.fleche?.(g, c); if (kind === 'house' || kind === 'hall') k.chimney?.(g, c, [W * .27, H + rise * .45, -D * .2], rise * .85 + .35); if (kind === 'manor') { if (c.cell === 0) { k.chimney?.(g, c, [-W * .3, H + rise * .45, -D * .2], rise * .85 + .35); k.dormer?.(g, c, -W * .27); } } if (kind === 'hall') for (const x of W > 4.4 ? [-W * .27, W * .02] : [0]) k.dormer?.(g, c, x);
   },
   eaveOut: .3, vergeOut: .26, roofSag: .09, hallRows: null,
   /** Two tiled slopes with a slightly sagging ridge, bargeboards and ridge tiles. o: {L, D, y, rise} */
@@ -65,7 +65,7 @@ export const ANNEX = {
   chimney(g, c, p, h) { g.set(c.k.wallMat ?? M.WALL, .6); g.with({ p: [p[0], p[1] + h / 2, p[2]] }, q => q.box(.42, h, .42, { r: .05, div: [0, 3, 0], jit: .02, seed: 4 })); g.set(M.TRIM, .4); K.slab(g, .54, .13, .54, [p[0], p[1] + h + .02, p[2]], {}); for (const s of [-1, 1]) { g.set(M.ROOF, .4, .4); g.with({ p: [p[0] + s * .1, p[1] + h + .06, p[2]] }, q => q.lathe([[.085, 0], [.065, .22], [.085, .25], [.05, .25]], { seg: 9 })); } },
   dormer(g, c, x) { const { D, H, rise, k } = c, y = H + rise * .22, z = D / 2 * .8, w = .78, h = .62; g.with({ p: [x, y, z - .3] }, q => { q.set(k.wallMat ?? M.WALL, .5); q.with({ p: [0, h / 2 - .1, 0] }, b => b.box(w, h, .7, { r: .04 })); q.with({ p: [0, .06, .35] }, b => { const cc = { ...c, m: { ...c.m, win: { ...c.m.win, w: .36, h: .4 }, slit: { ...c.m.win, w: .36, h: .4 } } }; b.set(M.GLASS, .3); K.pane(b, { ...cc.m.win, z: .012 }); b.set(M.TRIM, .5); K.arch(b, { ...cc.m.win, tw: .08, td: .07, len: .16, seed: 2 }); }); q.with({ p: [0, 0, -.12], r: [0, PI / 2, 0] }, b => k.gable(b, c, { L: .72, D: w, y: h - .1, rise: .42, eave: .12, verge: .1, rows: 3, sag: 0, small: true })); }); },
   /** Small tower roof reused on turrets and spires: hands the style's own roof a tiny tower. */
-  spireRoof(g, c, y, r, kk) { const { k } = c, s = { ...c, R: r / k.eave, H: y - k.drumH - .02, kk, k: Object.assign(Object.create(k), { roofRows: Math.max(4, Math.round((k.roofRows ?? 12) * Math.min(1, kk * 1.15))), tileW: Math.min(k.tileW ?? .24, .19) }), idx: 0, mini: true, ops: [] }; k.roof(g, s); k.finial?.(g, s); },
+  spireRoof(g, c, y, r, kk) { const { k } = c, s = { ...c, R: r / k.eave, H: y - k.drumH - .02, kk, k: Object.assign({ ...k }, { roofRows: Math.max(4, Math.round((k.roofRows ?? 12) * Math.min(1, kk * 1.15))), tileW: Math.min(k.tileW ?? .24, .19) }), idx: 0, mini: true, ops: [] }; k.roof(g, s); k.finial?.(g, s); },
   turret(g, c, x, z, y, r = .56) { const { k } = c; g.with({ p: [x, 0, z] }, q => { q.set(k.wallMat ?? M.WALL, .5); q.lathe(K.fillet([[.03, y - 1.35], [r * .5, y - 1.0], [r * .95, y - .55], [r, y - .3], [r, y + 1.05], [r - .16, y + 1.05], [r - .16, y + .2], [.02, y + .2]], .04, 2), { seg: 22, vy: true, crease: 45 }); q.set(M.TRIM, .5); for (const [h, w] of [[y - .34, .05], [y + 1.0, .06]]) q.lathe(K.fillet([[r - .02, h - .06], [r + w, h - .05], [r + w, h + .06], [r - .02, h + .07]], .02, 2), { seg: 22, vy: true }); q.set(M.GLASS, .2); for (const a of [0, 1, 2, 3]) q.with({ p: K.polar(a * PI / 2 + PI / 4, r + .005, y + .25), r: [0, a * PI / 2 + PI / 4, 0] }, w => K.pane(w, { shape: c.m.slit.shape, w: .15, h: .42 })); k.spireRoof(q, c, y + 1.05, r * 1.18, .42); }); },
   keepTop(g, c) {
     const { k, W, D, H, h } = c; for (let i = 0; i < 4; i++) { const L = i % 2 ? D : W, t = i % 2 ? W : D; g.with({ r: [0, i * PI / 2, 0] }, q => k.battlement(q, { ...c, h: H + .3, t: t + .16, L }, -L / 2 - .05, L / 2 + .05, 1)); }

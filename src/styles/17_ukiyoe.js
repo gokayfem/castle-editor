@@ -187,7 +187,7 @@ vec4 breaker(vec2 p,float sd){if(p.x<-2.5||p.x>2.3||p.y>1.05||p.y<-.2)return vec
  vec4 v2=voro(p*6.5+sd*30.);float sp=smoothstep(.27,.20,v2.x*(.8+.5*hash12(v2.zw)))*step(hash12(v2.zw+3.),.5)*step(length((p-vec2(.62,.62))*vec2(.75,1.)),.36);R=mix(R,vec4(${C('#fbf4e4')},1.),sp*step(fo,-.018));return R;}
 vec3 shade(P p,inout S s){
  vec2 px=vec2((p.w.x+p.w.z)*.7071,p.w.y*.814-(p.w.z-p.w.x)*.4106)*39.5;float gr=grain(px*.35),spk=smoothstep(.70,.78,gr)*smoothstep(.45,.65,nz(px*.012));
- if(p.m==M_WATER){vec2 w=p.w.xz;vec2 sh=shore(w);vec2 q=vec2(w.x+w.y,w.y-w.x)*.7071;
+ if(p.m==M_WATER){vec2 w=p.w.xz;vec2 sh=shore(w);vec2 q=camQ(w),qw=vec2(w.x+w.y,w.y-w.x)*.7071;
   vec3 pap=${C('#f6ecdc')}*(.955+.05*nz(w*.3)+.03*nz2(w*1.3));
   float fk=farK(),hz=toHz();vec2 sq=skyQ(gl_FragCoord.xy/uRes);
   if(sq.y>farShore(sq.x)+(1.-fk)*1.2)return bankCol(sq);
@@ -206,7 +206,7 @@ vec3 shade(P p,inout S s){
   float wh=max(max(ln,cur*.95),max(e,max(foam,dots)));wh*=1.-spk*.5;
   c=mix(c,${C('#f3ead9')},wh);float fo=smoothstep(.0,.03,fe)*smoothstep(.10,.06,fe);c=mix(c,${C('#1d3148')},fo*.7);
   // breakers, nearer ones over farther ones. They face the reader from every side
-  float sg=scr(vec2(-.7071,.7071)).y<0.?1.:-1.;for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 cs=vec2(6.6,4.4),id=floor(q/cs)+vec2(i,float(j)*sg),h=hash22(id+61.);if(h.y>.56)continue;vec2 o=(id+.5+(vec2(h.x,hash12(id+5.))-.5)*vec2(.55,.5))*cs,ow=vec2(o.x-o.y,o.x+o.y)*.7071;float so=shore(ow).y;vec2 e2=scr(w-ow);float ho=hz+e2.y,far2=smoothstep(.4,7.,ho),sz=(1.1+1.25*hash12(id+15.))*mix(1.,mix(.28,1.,far2),fk);if(so<1.0+sz*.7||so>mix(4.1,60.,fk)||ho<.25+sz*.7)continue;
+  float sg=scr(vec2(-.7071,.7071)).y<0.?1.:-1.;for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 cs=vec2(6.6,4.4),id=floor(qw/cs)+vec2(i,float(j)*sg),h=hash22(id+61.);if(h.y>.56)continue;vec2 o=(id+.5+(vec2(h.x,hash12(id+5.))-.5)*vec2(.55,.5))*cs,ow=vec2(o.x-o.y,o.x+o.y)*.7071;float so=shore(ow).y;vec2 e2=scr(w-ow);float ho=hz+e2.y,far2=smoothstep(.4,7.,ho),sz=(1.1+1.25*hash12(id+15.))*mix(1.,mix(.28,1.,far2),fk);if(so<1.0+sz*.7||so>mix(4.1,60.,fk)||ho<.25+sz*.7)continue;
    e2.y+=.05*sin(uTime*.9+h.x*20.);vec4 b=breaker(e2/sz*vec2(h.x<.35?-1.:1.,1.),h.y+h.x);c=mix(c,b.rgb,b.a);m=max(m,b.a);}
   c=mix(c,mix(${C('#dfe0d3')},${C('#f3e6cd')},.4),fk*smoothstep(.9,.0,hz)*.75);
   // stray strokes left on the bare paper

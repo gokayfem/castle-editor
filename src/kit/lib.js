@@ -123,3 +123,19 @@ export function sea(g, y, R = 120, o = {}) { g.set(o.mat ?? M.WATER, .5); const 
 export function flag(g, p, o = {}) { const h = o.pole ?? .7, w = o.w ?? .75, fh = o.h ?? .26, dir = o.dir ?? .6; g.set(o.poleMat ?? M.METAL, .5); g.tube([p, [p[0], p[1] + h, p[2]]], o.r ?? .022, { seg: 5, sub: 1 }); g.set(o.poleMat ?? M.METAL, .5); g.with({ p: [p[0], p[1] + h, p[2]] }, q => q.ball(.045, { seg: 7 })); g.set(M.CLOTH, o.tint ?? .5, 0, 0); g.with({ p: [p[0], p[1] + h - fh * .62, p[2]], r: [0, dir, 0] }, q => q.surf((u, v) => { const k = o.swallow ? 1 - .25 * u : 1 - .82 * u, c = o.swallow ? -Math.abs(v - .5) * 2 * u * .28 * w + .28 * w * u : 0; return [w * u * (o.swallow ? .8 : 1) - c * 0 + (o.swallow ? w * .28 * u * Math.abs(v * 2 - 1) : 0), (v - .5) * fh * k, .05 * Math.sin(u * 6.5) * u]; }, 14, 4, { loc: (u, v) => [u, v, 0], swayFn: u => .07 * u })); }
 /** Turned finial from a radius profile. */
 export function finial(g, p, h = .6, r = .09, o = {}) { g.set(o.mat ?? M.METAL, .5); g.with({ p }, q => q.lathe((o.prof || [[1, 0], [.45, .1], [.3, .2], [.95, .32], [1, .42], [.55, .54], [.25, .62], [.45, .7], [.2, .78], [.02, 1]]).map(([a, b]) => [Math.max(a * r, .003), b * h]), { seg: 12, crease: 80 })); }
+
+// ---- helpers for the second set of styles -------------------------------------------------------------------
+/** Stretches of a shore loop that lie in front of a curtain wall, on both sides of a bridge head. Each run is a list of
+ *  loop points with .s, the distance along the run. o.reach how far out from the wall, o.max longest run, o.end gap to the towers. */
+export function quayRuns(c, loop, o = {}) {
+  const { plan, land } = c, n = loop.length, step = loop.len / n, end = o.end ?? .5, ok = loop.map(p => { if (land.isIslet?.(p.x, p.z) || c.onPath(p.x, p.z, o.pad ?? -.1)) return false; for (const f of plan.W.values()) { const dx = p.x - f.ox, dz = p.z - f.oz, u = dx * f.ux + dz * f.uz, q = dx * f.nx + dz * f.nz; if (q > 0 && q < (o.reach ?? 4) && u > f.r0 + end && u < f.L - f.r1 - end) return true; } return false; });
+  const i0 = ok.indexOf(false), runs = []; let run = null; if (i0 < 0) return runs; for (let k = 1; k <= n; k++) { const i = (i0 + k) % n; if (ok[i]) { if (!run) runs.push(run = []); run.push({ ...loop[i], s: run.length * step }); } else run = null; }
+  return runs.filter(r => r.length * step >= (o.min ?? 1)).map(r => { r.len = r.length * step; return r; });
+}
+/** Low retaining wall of separate blocks on the shore either side of a bridge head. o.cap adds a course of wider cap blocks. */
+export function quay(g, c, loop, o = {}) {
+  const R = rng(o.seed ?? 77), rows = o.rows ?? 4, bh = o.bh ?? .3, th = o.th ?? .42; for (const r of quayRuns(c, loop, o)) for (let j = o.cap ? -1 : 0; j < rows; j++) { let s = j % 2 ? 0 : -.2; while (s < r.len - .15) { const w = Math.min(R.range(...(j < 0 ? o.capLen ?? [.5, .85] : o.len ?? [.42, .72])), r.len - s), p = r[clamp(Math.round((s + w / 2) / r.len * r.length), 0, r.length - 1)], cap = j < 0; g.set(cap ? o.capMat ?? o.mat ?? M.TRIM : o.mat ?? M.TRIM, R(), 0, 0); if (cap || R() >= (o.gaps ?? 0) * (j ? 0 : 1)) g.with(shoreFrame(p, (o.out ?? .22) + R.range(0, .035), (o.y ?? .14) - j * bh), q => q.box(w * .97, cap ? bh * .62 : bh * .96, cap ? th + .12 : th, { r: o.r ?? .045, jit: .015, seed: j * 31 + s, loc: [s, j * bh, 0] })); s += w; } }
+}
+/** Sprites that always face the viewer: snow, sparks, fireflies, mist. fn(i, R) -> {p, s, tint, aux, sway} or null. Needs 'FX' in st.glass
+ *  (or a cutout in the shader); in surface() p.l.xy is the corner -1..1. */
+export function motes(g, n, fn, o = {}) { const R = rng(o.seed ?? 31); for (let i = 0; i < n; i++) { const q = fn(i, R); if (!q) continue; g.set(o.mat ?? M.FX, q.tint ?? R(), q.aux ?? 0, q.sway ?? 0); const b = g.count; for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) g.v(q.p, [0, 0, 1], [x, y, q.s ?? .05]); g.quad(b, b + 1, b + 2, b + 3); } }

@@ -125,7 +125,7 @@ export default defineStyle({
 `,
     lib: LIB + GL + `
 float gE=.58; // sine of the view elevation, set before wH: the finest chop fades out at grazing views
-float wH(vec2 w,float d){vec2 q=across(w);float k=smoothstep(.12,.5,gE),t=uTime;vec2 a=rot(.35)*q,b=rot(-.6)*q;a+=(nz(q*.45)-.5)*.8;
+float wH(vec2 w,float d){vec2 q=camQ(w);float k=smoothstep(.12,.5,gE),t=uTime;vec2 a=rot(.35)*q,b=rot(-.6)*q;a+=(nz(q*.45)-.5)*.8;
  float s=nz(a*vec2(.62,1.08)+t*vec2(.12,.15))*.125+nz2(b*vec2(1.45,2.1)+t*vec2(-.16,.27))*.056+nz(rot(1.1)*q*vec2(3.2,4.1)+t*vec2(.27,.4))*.026*mix(.45,1.,k)+nz2(a*vec2(4.2,5.6)-t*vec2(.2,.25))*.014*k;
  float r1=d+(nz(w*.5)-.5)*.5;return s*mix(.35,1.,smoothstep(.0,3.5,d))+sin(r1*7.-t*1.8)*exp(-r1*1.1)*.025;}`,
     // amber harbour smog, after refs/10: cumulus lit from the left, cranes, stacks, a truss tower and a moored ship
@@ -196,13 +196,13 @@ void surface(P p,inout S s){surface0(p,s);
     shade: `vec3 shade(P p,inout S s){
  // steam: opacity in r, a constant in g (cancels AO), light in b; one pixel in four per layer, gathered in finish
  if(p.m==M_H){vec3 w=p.w;float f=sat(dot(p.gn,p.V)-.36*(1.-nz3(w*2.1+vec3(0,-uTime*.45,0),p.gn))),d=nz3(w*1.5+vec3(0,-uTime*.35,0),p.gn)*.6+nz3(w*3.7+vec3(0,-uTime*.6,0),p.gn)*.4;return vec3(smoothstep(.07,.95,f*f)*p.tint*smoothstep(.12,.85,d)*.50,.3,.3*mix(.55,1.,.5+.5*dot(p.gn,uSun)));}
- if(p.m==M_WATER){vec2 sh=shore(p.w.xz);vec2 d=s.n.xz,q=across(p.w.xz);
+ if(p.m==M_WATER){vec2 sh=shore(p.w.xz);vec2 d=s.n.xz,q=camQ(p.w.xz);
   float a=nz(q*vec2(.09,.12)+2.),b=nz2(q*vec2(.22,.4)+uTime*.02),up=smoothstep(-10.,24.,q.y+q.x*.0);
   vec2 sv=gl_FragCoord.xy/uRes;float near=smoothstep(9.,.3,sh.y+(b-.5)*8.)*smoothstep(-.05,.45,sv.y+sv.x*.0);
   vec3 deep=mix(mix(${C('#34505a')},${C('#3d5f6a')},smoothstep(.0,.5,sv.y)),${C('#5e7f8a')},smoothstep(.45,1.,sv.y));deep*=.86+.28*a;vec3 c=mix(deep,mix(${C('#2f6063')},${C('#4b8883')},sat(b*1.7-.45)),near*.85);c*=mix(mix(vec3(.50,.43,.62),vec3(.36,.27,.38),near),vec3(1),p.sh);
   float lv=smoothstep(.54,.34,p.V.y),hz=toHz();vec2 sq=skyQ(sv);float nv=sat(dot(s.n,p.V)),f=.03+.97*pow(1.-nv,3.2),f0=.03+.97*pow(1.-p.V.y,3.2);c=mix(c,c*vec3(.50,.52,.56),lv);f=mix(f,.085+(f-f0)*.9+.10,lv);c=mix(c,mix(${C('#a3b7bd')},mix(${C('#b7a68f')},${C('#ffdca6')},sunX(sq.x)*.7),lv)*mix(.55,1.,p.sh),sat((f-.085)*1.35)*smoothstep(.15,.7,nz(q*vec2(.35,.7)+7.)));c*=mix(.84,1.,smoothstep(.0,.075,f));
   vec3 m=mirror(d*vec2(.05,.15));vec3 bs=skyLow(normalize(vec3(-p.V.x,p.V.y,-p.V.z)));float ms=smoothstep(.02,.10,distance(m,bs));c=mix(c,c*.52+m*.26*mix(vec3(1.05,.95,.8),vec3(1.55,1.0,.55),smoothstep(.14,.5,luma(m))),ms*.8);
-  float cr=smoothstep(.10,.34,d.y*.7+d.x*.4)*.5;c+=${C('#a9c4c8')}*cr*.10*mix(.3,1.,p.sh);c+=uSunCol*pow(sat(dot(s.n,normalize(uSun+p.V))),300.)*.12*p.sh;
+  float cr=smoothstep(.10,.34,d.y*.7+d.x*.4)*.5;c+=${C('#a9c4c8')}*cr*.10*mix(.3,1.,p.sh);{float gz=smoothstep(.90,.99,normalize(uSun+p.V).y);c+=uSunCol*pow(sat(dot(s.n,normalize(uSun+p.V))),300.)*.12*mix(1.,.16,gz)*p.sh;}
   float fm=nz(p.w.xz*3.1+uTime*.12)*.6+nz2(p.w.xz*7.)*.4;float fo=(smoothstep(.30,.0,sh.x+(fm-.5)*.6)*smoothstep(.38,.6,fm)+smoothstep(.07,.0,sh.x)*.4)*mix(.25,1.,smoothstep(.35,.65,nz(p.w.xz*.7+11.)));fo=max(fo,smoothstep(.055,.0,abs(sh.x-.05-.10*fm))*smoothstep(.34,.50,nz(p.w.xz*1.7+5.))*1.25);float sw=smoothstep(.06,.0,abs(sh.y-.75-nz(p.w.xz*.8+uTime*.1)*.7))*smoothstep(.5,.68,nz(p.w.xz*1.3+3.));
   c=mix(c,${C('#d5dedb')},sat(fo*.62+sw*.40)*mix(.45,1.,p.sh));
   // far water: sun glitter, then the smog

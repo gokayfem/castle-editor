@@ -5,7 +5,11 @@ import * as THREE from 'three';
 import { carve } from '../core/mesher.js';
 import * as K from './lib.js';
 import { ANNEX } from './annex.js';
+import { EXTRA_KIT, settle } from './extras.js';
 const { M, TAU, PI, clamp, mix, rng, smooth, ring, polar } = K;
+
+/** A plain round room wall for styles whose towers are something else: use it as roundWall. */
+export const room = over => (g, c) => DEFAULT.towerBody(g, { ...c, k: { ...c.k, prof: t => 1 + .07 * (1 - clamp(t / .22)) ** 2, towerCarve: null, towerFoot: null, towerDeco: null, slit: null, slitFill: DEFAULT.slitFill, bodyStep: .42, bodyV: .4, ...over } });
 
 export const METRICS = { towerR: 1.35, towerH: 5.35, roofH: 3.3, wallH: 3.7, wallT: 1.2, gateT: 1.66, gateW: 2.7, gateH: 4.6, bridgeW: 1.9, bridgeL: 10, parapet: .25, towerTop: .95, gatePad: .62,
   gate: { w: 1.42, h: 2.15, shape: 'round' }, win: { w: 1.12, h: 1.8, shape: 'round' }, slit: { w: .24, h: .66, shape: 'round' } };
@@ -14,7 +18,7 @@ export const DEFAULT = {
   // ---- tower body
   prof: t => 1 + .2 * (1 - clamp(t / .3)) ** 2.2 - .06 * smooth(.2, 1, t),
   towerBody(g, c) {
-    const { R, H, k } = c, C = TAU * R; g.set(k.wallMat ?? M.WALL, .5);
+    const { R, H, k } = c, C = TAU * R; if (k.mark) k.mark.plain = true; g.set(k.wallMat ?? M.WALL, .5);
     const ops = c.ops.map(o => { const z = c.plan.size(o); return { u: ((o.s % 1 + 1) % 1) * C, v: o.v, w: z.w, h: z.h, shape: z.shape, splay: .5, round: .03 }; });
     carve(g, { u0: 0, u1: C, v0: -.5, v1: H, w0: R - .5, w1: R, wrap: true, step: k.bodyStep ?? .42, vstep: k.bodyV ?? .4, fine: .07, round: .04, openings: ops, extra: k.towerCarve ? (u, v, w, d) => k.towerCarve(u, v, w, d, c) : null, map: (u, v, w) => { const a = u / R, r = w * k.prof(clamp(v / H), a, c); return [Math.sin(a) * r, v, Math.cos(a) * r]; }, loc: (u, v, w) => [u, v, w] });
     k.towerFoot?.(g, c); k.towerDeco?.(g, c);
@@ -56,7 +60,7 @@ export const DEFAULT = {
     carve(g, { aux: (u, v, w, d) => 1 - Math.abs(2 * d - 1), u0: x0, u1: x1, v0: -.5, v1: fl, w0: -t / 2, w1: t / 2, step: .5, vstep: .45, fine: .085, round: .05, openings: op, extra: k.wallCarve ? (u, v, w, d) => k.wallCarve(u, v, w, d, c) : null, map: (u, v, w) => [u, v, w], loc: (u, v, w) => [u, v, w] });
     // parapets run between gatehouses
     let runs = [[x0, x1]]; if (k.gatehouse) for (const o of gates) { const q = gw(o); runs = runs.flatMap(([a, b]) => o.u + q < a || o.u - q > b ? [[a, b]] : [[a, o.u - q + .1], [o.u + q - .1, b]].filter(r => r[1] - r[0] > .2)); } c.runs = runs;
-    for (const [a, b] of runs) for (const s of [1, -1]) k.battlement(g, c, a, b, s);
+    for (const [a, b] of runs) for (const s of [1, -1]) for (const [p, q] of clear([[a, b]], c.gaps.filter(z => z[0] === s))) k.battlement(g, c, p, q, s);
     for (const o of ops) { const q0 = cc(o); if (o.kind === 'gate') { if (k.gatehouse) k.gatehouse(g, q0, o); else for (const s of [1, -1]) g.with({ p: [o.u, 0, s * t / 2], r: [0, s < 0 ? PI : 0, 0] }, q => { k.gateTrim?.(q, q0, s); }); k.gateFill && g.with({ p: [o.u, 0, 0] }, q => k.gateFill(q, q0)); }
       else { for (const s of [1, -1]) g.with({ p: [o.u, o.v, s * t / 2], r: [0, s < 0 ? PI : 0, 0] }, q => k.winTrim?.(q, q0, s, o)); k.winFill && g.with({ p: [o.u, o.v, 0] }, q => k.winFill(q, q0, o)); } }
     k.wallDeco?.(g, c);
@@ -101,6 +105,7 @@ export const DEFAULT = {
   landing(g, c) { const { L, w } = c, R = rng(c.seed + 5); for (let i = 0; i < 7; i++) { g.set(M.PATH, R()); const x = R.range(-.62, .62) * w * .75, z = L + .35 + R() * 1.0; g.with({ p: [x, .0, z], r: [0, R() * 3, 0] }, q => q.stone(R.range(.2, .34), .06, R.range(.2, .3), { planes: 11, seed: i })); } },
 
   ...ANNEX,
+  ...EXTRA_KIT,
 
   // ---- ground
   turfOpt: {}, cliffOpt: {}, boulderOpt: {},
@@ -115,22 +120,35 @@ export const DEFAULT = {
 const base = (st, plan, x) => ({ st, m: plan.m, k: st.kit, plan, land: plan.land, ...x });
 /** Tower context. Counts that go around the tower follow its girth, so stones keep their size when it is widened. */
 function towerCtx(st, plan, t, x) {
-  const R = plan.tr(t), q = R / (plan.m.towerR * (.55 + .45 * t.k)), c = base(st, plan, { R, H: plan.th(t), kk: plan.tk(t), ...x }); if (Math.abs(q - 1) > .01) { const k = c.k = Object.create(st.kit); for (const n of ['corbelN', 'merlonN', 'drumN']) if (typeof st.kit[n] === 'number') k[n] = Math.max(3, Math.round(st.kit[n] * q)); if (typeof st.kit.roofRows === 'number') k.roofRows = Math.max(4, Math.round(st.kit.roofRows * (c.kk / t.k))); }
+  const R = plan.tr(t), q = R / (plan.m.towerR * (.55 + .45 * t.k)), c = base(st, plan, { R, H: plan.th(t), kk: plan.tk(t), ...x }); if (Math.abs(q - 1) > .01) { const k = c.k = { ...st.kit }; for (const n of ['corbelN', 'merlonN', 'drumN']) if (typeof st.kit[n] === 'number') k[n] = Math.max(3, Math.round(st.kit[n] * q)); if (typeof st.kit.roofRows === 'number') k.roofRows = Math.max(4, Math.round(st.kit.roofRows * (c.kk / t.k))); }
   c.slitCtx = o => { const z = plan.size(o); return z === plan.m.slit ? c : { ...c, m: { ...plan.m, slit: z } }; }; return c;
 }
 export function towerBody(g, st, plan, t) { const c = towerCtx(st, plan, t, { seed: +t.id.slice(1) || 1, idx: plan.s.towers.indexOf(t), ops: plan.openingsOn(t.id) }); c.rng = rng(c.seed); c.k.towerBody(g, c); }
 export function towerTop(g, st, plan, t, idx) { const c = towerCtx(st, plan, t, { seed: 1, idx, ops: [] }); c.rng = rng(7); c.k.towerTop(g, c); }
+/** Where stairs reach the wall walk: [side, from, to]. The parapet on that side opens there. */
+export const wallGaps = (plan, f) => { const G = []; for (const e of plan.E.values()) if (e.gap && e.host === f.id) G.push(e.A.i > 0 ? [1, ...e.gap] : [-1, f.L - e.gap[1], f.L - e.gap[0]]); return G; };
+const clear = (runs, gaps) => { for (const [, p, q] of gaps) runs = runs.flatMap(([a, b]) => q < a || p > b ? [[a, b]] : [[a, p], [q, b]].filter(r => r[1] - r[0] > .2)); return runs; };
 export function wall(g, st, plan, f) {
-  const c = base(st, plan, { L: f.L, h: f.h, t: f.t, f, x0: f.r0 * .72, x1: f.L - f.r1 * .72, r0: f.r0, r1: f.r1, seed: +f.id.slice(1) || 1, ops: plan.openingsOn(f.id).map(o => ({ ...o, u: f.u(o.s) })).sort((a, b) => a.u - b.u) }); c.rng = rng(c.seed); st.kit.wall(g, c);
+  const c = base(st, plan, { L: f.L, h: f.h, t: f.t, f, x0: f.r0 * .72, x1: f.L - f.r1 * .72, r0: f.r0, r1: f.r1, seed: +f.id.slice(1) || 1, gaps: wallGaps(plan, f), ops: plan.openingsOn(f.id).map(o => ({ ...o, u: f.u(o.s) })).sort((a, b) => a.u - b.u) }); c.rng = rng(c.seed); st.kit.wall(g, c);
   if (f.e0 !== f.e1) shear(g, f.e, (x, y) => smooth(-.12, .42, y));
 }
 /** Climb along x: the foot stays on the ground, everything above follows e(x). Courses follow the slope. */
 function shear(g, e, k, ax = 0) {
   const P = g.P.a, N = g.N.a, L = g.L.a, n = g.count, h = .05; for (let i = 0; i < n; i++) { const j = i * 3, x = P[j + ax], y = P[j + 1], q = k(x, y), d = e(x) * q, s = (e(x + h) - e(x - h)) / (2 * h) * q, own = Math.abs(L[j + 1] - y) < .002; P[j + 1] = y + d; if (own) L[j + 1] = y + d - e(x); N[j + ax] -= s * N[j + 1]; const l = Math.hypot(N[j], N[j + 1], N[j + 2]) || 1; N[j] /= l; N[j + 1] /= l; N[j + 2] /= l; }
 }
-const hallCtx = (st, plan, f) => { const c = base(st, plan, { f, kind: f.kind, W: f.W, D: f.D, H: f.H, h: f.H, rise: f.rise, lean: f.lean, R: plan.m.towerR, kk: 1, idx: 0, t: .34, seed: +f.id.slice(1) || 1, ops: plan.openingsOn(f.id) }); c.rng = rng(c.seed); return c; };
-export function hall(g, st, plan, f) { st.kit.hall(g, hallCtx(st, plan, f)); }
-export function hallRoof(g, st, plan, f) { const c = hallCtx(st, plan, f); c.ops = []; st.kit.hallRoof(g, c); }
+const hallCtx = (st, plan, F, f = F, j = 0) => { const c = base(st, plan, { f, kind: f.kind, W: f.W, D: f.D, H: f.H, h: f.H, rise: f.rise, lean: f.lean, R: plan.m.towerR, kk: 1, idx: 0, t: .34, seed: (+f.id.slice(1) || 1) + j * 17, cell: j, top: F.k.top, ops: F.opsOf(j, plan.openingsOn(f.id)) }); c.rng = rng(c.seed); return c; };
+/** A round building borrows the tower hooks: same context, its own girth, windows as slits, doors kept apart. */
+function roundCtx(st, plan, f) { const c = hallCtx(st, plan, f), all = c.ops.map(o => ({ ...o, s: (o.s - .5) / 4 })), q = f.R / plan.m.towerR, k = c.k = { ...st.kit, mark: c }; c.R = f.R; for (const n of ['corbelN', 'merlonN', 'drumN']) if (typeof st.kit[n] === 'number') k[n] = Math.max(3, Math.round(st.kit[n] * q)); c.ops = all.filter(o => o.kind !== 'door'); c.doors = all.filter(o => o.kind === 'door'); c.slitCtx = o => ({ ...c, m: { ...plan.m, slit: plan.size(o) } }); return c; }
+/** Run fn once per wing of a building, in that wing's own frame. */
+const wings = (g, f, fn) => f.cells.length < 2 ? fn(g, f, 0) : f.cells.forEach((q, j) => { const x = q.x - f.x, z = q.z - f.z; g.with({ p: [x * f.c - z * f.s, 0, x * f.s + z * f.c], r: [0, q.r - f.r, 0] }, w => fn(w, q, j)); });
+export function hall(g, st, plan, f) { if (f.R) st.kit.roundBody(g, roundCtx(st, plan, f)); else wings(g, f, (w, q, j) => st.kit.hall(w, hallCtx(st, plan, f, q, j))); }
+export function hallRoof(g, st, plan, f) { if (f.R) { const c = roundCtx(st, plan, f); c.ops = c.doors = []; st.kit.hallRoof(g, c); } else wings(g, f, (w, q, j) => { const c = hallCtx(st, plan, f, q, j); c.ops = []; st.kit.hallRoof(w, c); }); }
+/** Hub height, distance out and length of a windmill's sails. */
+export const sailFrame = (st, plan, f) => ({ y: f.H - .28, z: f.R + .66, l: Math.min(f.R * 1.95, f.H - 1.5), ...(st.kit.sailAt?.(f) || {}) });
+export function sails(g, st, plan, f, s) { const c = hallCtx(st, plan, f); c.ops = []; st.kit.sails(g, { ...c, l: s.l }); }
+/** Stairs, balconies and docks. */
+export function extra(g, st, plan, e) { const c = base(st, plan, { ...e, y0: e.y, ops: [], seed: +e.id.slice(1) || 1 }); c.rng = rng(c.seed); st.kit[e.kind](g, c); if (e.kind !== 'dock') settle(g, e); }
+export function paving(g, st, plan, q, y) { const c = base(st, plan, { ...q, y, seed: +q.id.slice(1) || 1 }); c.rng = rng(c.seed); st.kit.paving?.(g, c); }
 export function brace(g, st, plan, f) { const c = base(st, plan, { ...f, f, seed: f.seed, ops: [] }); c.rng = rng(c.seed); st.kit.brace(g, c); }
 export function bridge(g, st, plan, b) {
   const k = st.kit, na = k.arches === 0 ? 0 : Math.max(1, Math.round(k.arches * b.L / 10)), c = base(st, plan, { L: b.L, w: b.w, b, seed: b.seed, y1: plan.land.water - .7 - b.e0, na, piers: [], docks: b.docks }); c.rng = rng(c.seed);
@@ -145,6 +163,6 @@ export function dress(g, st, plan) { const c = base(st, plan, { seed: 1 }); c.on
 export function env(g, st, plan) { const c = base(st, plan, { seed: 1 }); c.rng = rng(1); st.kit.env?.(g, c); }
 export function water(g, st, plan) { const c = base(st, plan, { seed: 1 }); st.kit.water?.(g, c); }
 /** Keeps plants off bridge heads. */
-const onPath = plan => (x, z, r = 0) => { for (const b of plan.B.values()) { const rx = x - b.p0[0], rz = z - b.p0[2], a = rx * b.dx + rz * b.dz, q = Math.abs(rx * b.dz - rz * b.dx); if (a > -1.2 && a < b.L + 1.5 && q < b.w * .62 + r) return true; } return false; };
+const onPath = plan => (x, z, r = 0) => { for (const b of plan.B.values()) { const rx = x - b.p0[0], rz = z - b.p0[2], a = rx * b.dx + rz * b.dz, q = Math.abs(rx * b.dz - rz * b.dx); if (a > -1.2 && a < b.L + 1.5 && q < b.w * .62 + r) return true; } for (const q of plan.G.values()) if (q.kind === 'path' && q.d(x, z) < r + .08) return true; for (const e of plan.E.values()) if (e.low && e.host ? e.boxes.some(b => { const u = x - b.x, v = z - b.z; return Math.abs(u * b.c - v * b.s) < b.hx + .2 && Math.abs(u * b.s + v * b.c) < b.hz + .2; }) : e.kind === 'dock' && Math.hypot(x - e.x, z - e.z) < e.w * .8 + r) return true; return false; };
 /** Style authoring entry: fills in every kit hook and metric that a style leaves out. */
 export function defineStyle(st) { st.kit = { ...DEFAULT, ...(st.kit || {}) }; for (const k of ['turfOpt', 'cliffOpt', 'boulderOpt', 'tileOpt']) if (st.kit[k] !== null) st.kit[k] = { ...(DEFAULT[k] || {}), ...(st.kit[k] || {}) }; const m = st.metrics || {}; st.metrics = { ...METRICS, ...m, gate: { ...METRICS.gate, ...m.gate }, win: { ...METRICS.win, ...m.win }, slit: { ...METRICS.slit, ...m.slit } }; st.land = st.land || {}; return st; }

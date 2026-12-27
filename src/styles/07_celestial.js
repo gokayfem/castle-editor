@@ -169,7 +169,7 @@ vec3 heaven(vec2 q,float px,float hi){float x=q.x,y=q.y;vec2 z=vec2(x+uTime*.02,
 vec3 sky(vec3 rd,vec2 uv){if(uPassKind==1)return ${C('#12163a')};if(uv.x<-.5){vec3 c=mix(${C('#3a3266')},${C('#7f8bd0')},smoothstep(-.6,.8,rd.y));vec3 q=normalize(vec3(-.66,.6,-.2));c+=vec3(1.,.9,.78)*smoothstep(.72,.95,dot(rd,q))*3.2;c+=vec3(.5,.8,1.)*smoothstep(.8,.97,dot(rd,normalize(vec3(.6,.4,.6))))*1.6;c+=vec3(.9,.5,.9)*smoothstep(.85,.98,dot(rd,normalize(vec3(-.2,.15,.95))))*1.2;return c;}
  float hi=smoothstep(.32,.52,-rd.y),px=uView.z/uRes.y;
  // looking down, the backdrop is the same starry water carried on past its edge
- vec3 c=vec3(0);if(hi>0.){vec2 z=across((uCam+rd*((-2.3-uCam.y)/min(rd.y,-.2))).xz);vec2 u=vec2(z.x,z.y*.58);c=space(u)+starfield(u,px);}return hi<1.?mix(heaven(skyQ(uv),px,hi),c,hi):c;}`,
+ vec3 c=vec3(0);if(hi>0.){vec2 z=panQ((uCam+rd*((-2.3-uCam.y)/min(rd.y,-.2))).xz);vec2 u=vec2(z.x,z.y*.58);c=space(u)+starfield(u,px);}return hi<1.?mix(heaven(skyQ(uv),px,hi),c,hi):c;}`,
     surface: `
 void surface(P p,inout S s){vec3 w=p.w;s.rough=.4;s.coat=.5;s.sss=.5;s.spec=vec3(.04);vec3 q=vec3(p.l.xy,p.w.x+p.w.z);
  if(p.m==M_WALL||p.m==M_TRIM||p.m==M_B){
@@ -196,7 +196,7 @@ void surface(P p,inout S s){vec3 w=p.w;s.rough=.4;s.coat=.5;s.sss=.5;s.spec=vec3
   s.alb=c;}
  else if(p.m==M_WOOD){float g=nz(p.l.xy*vec2(9.,1.2));s.alb=mix(${C('#3a2a72')},${C('#6a52b8')},g);s.emi=s.alb*.12;s.rough=.3;}
  else if(p.m==M_ROOF){s.alb=${C('#cfc4ea')};s.rough=.2;s.coat=1.;}
- else if(p.m==M_WATER){vec2 z=across(w.xz);vec2 e=vec2(lo(w.xz*1.1+uTime*.05),lo(w.zx*1.1-uTime*.05+9.))-.5;vec2 u=vec2(z.x,z.y*.58)+e*.10;vec2 sh=shore(w.xz);float d=sh.y;vec3 c=space(u);c+=starfield(u,p.px)*smoothstep(.2,.9,sh.x);
+ else if(p.m==M_WATER){vec2 z=panQ(w.xz);vec2 e=vec2(lo(w.xz*1.1+uTime*.05),lo(w.zx*1.1-uTime*.05+9.))-.5;vec2 u=vec2(z.x,z.y*.58)+e*.10;vec2 sh=shore(w.xz);float d=sh.y;vec3 c=space(u);c+=starfield(u,p.px)*smoothstep(.2,.9,sh.x);
   // towards the horizon the sea turns into a mirror of the sky
   float hz=toHz(),hi=smoothstep(.32,.52,abs(p.V.y)),mr=smoothstep(9.,.0,hz)*(1.-hi);if(mr>.001){vec2 sq_=skyQ(gl_FragCoord.xy/uRes);float rp=(lo(vec2(sq_.x*1.3,hz*9.))-.5)*min(hz,1.);c=mix(c,heaven(vec2(sq_.x+rp*.5,max(hz*1.15+rp*.7,0.)),uView.z/uRes.y,hi)*mix(.62,1.,smoothstep(2.2,.0,hz)),mr*mr*(3.-2.*mr));}
   vec3 m=mirror(vec2(e.x*.018+.0016*sin(z.y*8.+e.y*6.),e.y*.014));float ml=smoothstep(.22,.5,luma(m));c=mix(c,m*vec3(.62,.55,.6),ml*.5*(.5+.5*smoothstep(.3,.7,nz(vec2(z.x*.5,z.y*5.)))));

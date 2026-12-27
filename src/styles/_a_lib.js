@@ -4,7 +4,8 @@ const { M, TAU, PI, clamp, mix, rng } = K;
 
 export const ALIB = /* glsl */`
 /// water point -> position in the reference frame (0..1, y down) at the home view, so a painting's composition is world anchored
-vec2 refp(vec2 xz){vec2 a=vec2(xz.x+xz.y,xz.y-xz.x)*.7071;return vec2(.4804+a.x*.03953,.6332+a.y*.02295);}
+vec2 refq(vec2 a){return vec2(.4804+a.x*.03953,.6332+a.y*.02295);}
+vec2 refp(vec2 xz){return refq(vec2(xz.x+xz.y,xz.y-xz.x)*.7071);}
 /// watercolour glaze: pigment multiplies the sheet, pools at the drying edge (after glsl-studies print/07)
 vec3 glaze(vec3 c,vec3 pig,float v,float th,float soft,float edge){float m=smoothstep(th,th+soft,v);float e=m*smoothstep(th+soft+.05,th+soft*.6,v);return c*mix(vec3(1),pig,m*(1.-edge*.35)+e*edge*.35);}
 /// calligraphic contour lines at spacing k of a distance d: width swells and breaks along the stroke

@@ -77,9 +77,8 @@ vec2 vn2(vec2 p){return vec2(vnt(p),vnt(p+vec2(37.2,11.7)));}
 // nerikomi: colour bands folded by repeated domain warps (after glsl-studies ceramics/11)
 vec3 marble(vec3 w){float a=w.x*.62+w.z*.18,b=w.z*.62-w.x*.18;vec2 f=vec2(vnt(vec2(a*1.1,w.y*.62))+vnt(vec2(b*1.1+9.,w.y*.62+5.)),vnt(vec2(a*1.1+31.,w.y*.7+3.))+vnt(vec2(b*1.1+17.,w.y*.7)))-1.;float g=vnt(vec2(a*2.6,w.y*1.5)+f*1.3)+vnt(vec2(b*2.6+4.,w.y*1.5+8.)+f*1.3)-1.;
  float t=w.y*.52+f.x*1.15+g*.34,k=fract(t),h=fract(t*2.1+f.y*.8);vec3 c=mix(${C('#efb6b4')},${C('#f7e6d6')},smoothstep(.12,.5,k)*smoothstep(1.,.62,k));c=mix(c,${C('#dc8fae')},smoothstep(.30,.40,h)*smoothstep(.62,.50,h)*.85);c=mix(c,${C('#bf97cb')},smoothstep(.56,.62,h)*smoothstep(.80,.70,h)*.9);return mix(c,${C('#fbf3e8')},smoothstep(.80,.85,h)*smoothstep(.99,.92,h));}
-vec2 scr_(vec2 w){return vec2(w.x+w.y,w.y-w.x)*.7071;}
 /// long rounded folds that sweep round the island. x height, y light gathered beside them
-vec2 folds_(vec2 w,float e){vec2 q=scr_(w);float a=e+3.4*(vnt(q*.15+vec2(0.,uTime*.016))-.5)+.30*sin(q.x*.55+q.y*.35+uTime*.12);vec2 o=vec2(0);for(int k=0;k<5;k++){float f=float(k),r=a-(2.7+f*3.1+f*f*.45),on=smoothstep(.36,.62,vnt(q*.11+f*7.3+4.));o.x+=on*(.25*exp(-sq(r/.52))+.10*exp(-sq((r-1.05)/.22))+.055*exp(-sq((r-1.62)/.16))+.03*exp(-sq((r+.95)/.15)));o.y+=on*(exp(-sq((r+.66)/.36))+.5*exp(-sq((r-.62)/.18)));}return o;}
+vec2 folds_(vec2 w,float e){vec2 q=camQ(w);float a=e+3.4*(vnt(q*.15+vec2(0.,uTime*.016))-.5)+.30*sin(q.x*.55+q.y*.35+uTime*.12);vec2 o=vec2(0);for(int k=0;k<5;k++){float f=float(k),r=a-(2.7+f*3.1+f*f*.45),on=smoothstep(.36,.62,vnt(q*.11+f*7.3+4.));o.x+=on*(.25*exp(-sq(r/.52))+.10*exp(-sq((r-1.05)/.22))+.055*exp(-sq((r-1.62)/.16))+.03*exp(-sq((r+.95)/.15)));o.y+=on*(exp(-sq((r+.66)/.36))+.5*exp(-sq((r-.62)/.18)));}return o;}
 /// light focused by the ripples on the resin's floor: fine bright net, thick at the knots
 float net_(vec2 w){vec2 q=w*.40+(vn2(w*.35+uTime*.03)-.5)*1.5+(vn2(w*1.1-uTime*.05)-.5)*.42;vec4 v=voro(q+uTime*.012);float e=v.y+.05*(vnt(w*2.3)-.5);return exp(-e*42.)*.8+exp(-e*8.)*.45;}`,
     sky: SKYLIB + `
@@ -109,7 +108,7 @@ vec3 backdrop(vec2 q){vec2 pr=press_(q);float t=s2(q,12.,1.)*1.6;vec3 c=mix(${C(
 vec3 sky(vec3 rd,vec2 uv){if(uv.x>-.5)return backdrop(skyQ(uv));float y=sat(rd.y);vec3 c=mix(${C('#dbe6ea')},${C('#6f98a8')},smoothstep(0.,.8,y));float a=atan(rd.x,rd.z);c+=vec3(.8,.77,.7)*smoothstep(.55,.8,sin(a*2.+1.2)*.5+.5)*smoothstep(.2,.4,y)*smoothstep(.8,.55,y);return c;}`,
     surface: `
 /// poured resin: nearly still, a few long folds, nested ripples where it climbs the clay
-float wh(vec2 w){vec2 sh=shore(w),q=scr_(w);float e=sh.x,h=(vnt(q*vec2(.2,.36)+uTime*.03)-.5)*.13+(vnt(q*vec2(.7,1.2)-uTime*.05)-.5)*.018+folds_(w,e).x;
+float wh(vec2 w){vec2 sh=shore(w),q=camQ(w);float e=sh.x,h=(vnt(q*vec2(.2,.36)+uTime*.03)-.5)*.13+(vnt(q*vec2(.7,1.2)-uTime*.05)-.5)*.018+folds_(w,e).x;
  float wb=.09*sin(q.x*1.3+q.y*1.7)+.12*(vnt(w*1.1)-.5);h+=exp(-sq((e-.02)/.09))*.075+exp(-sq((e-.34-wb)/.07))*.030+exp(-sq((e-.62-wb*1.6)/.07))*.018+exp(-sq((e-1.05-wb*2.4)/.08))*.010;return h;}
 void surface(P p,inout S s){float fx=1.;if((p.m==M_WALL||p.m==M_C)&&p.l.z<0.&&p.aux>.5){if(p.m==M_WALL)fx=1./(1.-.55*p.aux);p.aux=sat(1.-abs(p.l.z)/.6);fx*=1.-.5*p.aux;} // carve() counts a wall's back face as deep interior
  if(p.m==M_WATER){vec3 w=p.w;const float e=.045;float h0=wh(w.xz);vec2 gd=vec2(wh(w.xz+vec2(e,0))-h0,wh(w.xz+vec2(0,e))-h0)/e;s.n=normalize(vec3(-gd.x,1.,-gd.y));s.h=0.;s.rough=.08;s.spec=vec3(.04);
@@ -137,7 +136,7 @@ void surface(P p,inout S s){float fx=1.;if((p.m==M_WALL||p.m==M_C)&&p.l.z<0.&&p.
     shade: FIXN + `vec3 shade(P p,inout S s){fixN(p,s);
  if(p.m==M_WATER){vec2 sh=shore(p.w.xz);vec3 N=s.n;float nv=sat(dot(N,p.V)),fr=.06+.94*pow(1.-nv,4.5);
   // clear resin over a pale tray: lighter with distance, deep under the clay
-  vec2 q=scr_(p.w.xz);float far=smoothstep(15.,0.,toHz()),swell=vnt(q*vec2(.10,.24)+vec2(5.,uTime*.02));vec3 c=mix(${C('#508488')},${C('#8dbab9')},far)*s.alb*(.80+.42*swell);c=mix(c,${C('#0f3236')},.90*exp(-max(sh.x,0.)*.72));c*=mix(${C('#8fa6b4')},vec3(1.),p.sh);
+  vec2 q=camQ(p.w.xz);float far=smoothstep(15.,0.,toHz()),swell=vnt(q*vec2(.10,.24)+vec2(5.,uTime*.02));vec3 c=mix(${C('#508488')},${C('#8dbab9')},far)*s.alb*(.80+.42*swell);c=mix(c,${C('#0f3236')},.90*exp(-max(sh.x,0.)*.72));c*=mix(${C('#8fa6b4')},vec3(1.),p.sh);
   vec2 fo=folds_(p.w.xz-N.xz*.6,shore(p.w.xz-N.xz*.6).x);float some=smoothstep(.56,.78,vnt(q*.22+11.));c+=${C('#8fe0cf')}*net_(p.w.xz-N.xz*1.6)*(.025+.24*some)*mix(.12,1.,p.sh)*smoothstep(.3,1.8,sh.x);c+=${C('#4fc9b8')}*fo.y*.17*mix(.3,1.,p.sh);
   // the model mirrored, dark and clear; the open sky only tints
   vec2 off=N.xz*vec2(.055,.045);vec3 m=mirror(vec2(off.x,-abs(off.y))),ms=sky(reflect(-p.V,vec3(0,1,0)),vec2(-1.));float ob=smoothstep(.04,.14,length(m-ms))*smoothstep(10.,3.,sh.x);c=mix(c,m*vec3(.27,.38,.38)+${C('#0f3a3d')}*.38,ob*(.62+.3*fr));

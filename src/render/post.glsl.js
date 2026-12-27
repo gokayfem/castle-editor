@@ -40,7 +40,7 @@ export const AOBLUR = `${H}uniform sampler2D tNor,tA;uniform vec2 uDir;${TAIL}
 void main(){float z=zAt(vUv),s=0.,w=0.;for(int i=-3;i<=3;i++){vec2 u=vUv+uDir*float(i);float q=exp(-abs(zAt(u)-z)*4.)*exp(-float(i*i)*.12);s+=textureLod(tA,u,0.).r*q;w+=q;}o=vec4(vec3(s/w),1.);}`;
 
 export const COMPOSE = `${H}uniform sampler2D tCol,tNor,tId,tA;uniform vec3 uAoTint;uniform float uAoK;
-void main(){vec4 c=textureLod(tCol,vUv,0.);float a=textureLod(tA,vUv,0.).r;float water=step(.9,textureLod(tId,vUv,0.).a);a=mix(a,1.,water);a=pow(a,uAoK);c.rgb*=mix(uAoTint,vec3(1),a);o=vec4(min(c.rgb,vec3(60.)),c.a);}`;
+void main(){vec4 c=textureLod(tCol,vUv,0.);float a=textureLod(tA,vUv,0.).r;float water=step(.9,textureLod(tId,vUv,0.).a);a=mix(a,1.,water);a=uAoK>0.?pow(a,uAoK):1.;c.rgb*=mix(uAoTint,vec3(1),a);o=vec4(min(c.rgb,vec3(60.)),c.a);}`;
 
 export const DOF = `${H}uniform sampler2D tCol,tNor;uniform float uNear,uFar,uMaxC,uAsp;uniform vec2 uBand;${NOISE}${TAIL}
 float coc(float z){float d=z-uFocus;return d>0.?sat((d-uBand.y)/uFar)*uMaxC:sat((-d-uBand.x)/uNear)*uMaxC;}

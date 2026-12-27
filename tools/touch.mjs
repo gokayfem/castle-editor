@@ -5,4 +5,4 @@ await shot('m_start'); let [x, y] = await P(-5, 1.9, .6); await tap(x, y); conso
 await p.tap('#t-hall'); await calm(); await shot('m_hall'); [x, y] = await P(-3.6, 1.8, .6); await tap(x, y); console.log('hall', await note()); await shot('m_hall2'); await p.tap('#yes'); await calm();
 await p.tap('#t-brace'); [x, y] = await P(3.6, 2, .6); await tap(x, y); console.log('brace', await note()); await shot('m_brace'); if (await p.isVisible('#yes')) await p.tap('#yes'); await calm();
 await p.tap('#t-select'); [x, y] = await P(-7.2, 2, 1.3); await tap(x, y); await p.waitForTimeout(400); await shot('m_select'); console.log('sel', await p.evaluate(() => JSON.stringify(app.sel)), 'off-screen', await over(), await p.evaluate(() => JSON.stringify(['towers', 'halls', 'braces', 'openings'].map(k => app.S[k].length))));
-if (errs.length) console.log([...new Set(errs)]); await b.close();
+if (errs.length) console.log([...new Set(errs)]); await Promise.race([b.close(), new Promise(r => setTimeout(r, 4000))]); process.exit();

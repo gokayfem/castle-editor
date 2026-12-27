@@ -114,7 +114,7 @@ export default defineStyle({
   },
   glsl: {
     lib: LIB + GL + `
-float wH(vec2 w,float d){vec2 q=across(w);float r1=d+(nz(w*.6)-.5)*.4;return nz(q*vec2(.45,1.6)+uTime*vec2(.05,.04))*.09+nz2(q*vec2(1.2,3.4)-uTime*vec2(.05,.07))*.03+sin(r1*10.-uTime*1.6)*exp(-r1*.8)*.012;}`,
+float wH(vec2 w,float d){vec2 q=camQ(w);float r1=d+(nz(w*.6)-.5)*.4;return nz(q*vec2(.45,1.6)+uTime*vec2(.05,.04))*.09+nz2(q*vec2(1.2,3.4)-uTime*vec2(.05,.07))*.03+sin(r1*10.-uTime*1.6)*exp(-r1*.8)*.012;}`,
     // violet night, after refs/16: a full moon between torn clouds, ruined spires standing in the mist
     sky: SKYL + `
 #define MOON vec2(11.2,7.5)
@@ -165,7 +165,7 @@ void surface(P p,inout S s){surface0(p,s);
  float red=p.aux<0.?-p.aux:0.;if(p.m==M_PATH&&abs(p.tint-.5)<1e-4&&p.l.z>-2.5&&abs(p.l.x)<1.2)red=max(red,3.4*exp(-max(p.l.z-.2,0.)*1.05));if(p.m==M_A)red=max(red,1.0*exp(-max(p.l.z,0.)*1.1)*step(.2,p.gn.y+.9));
  s.emi+=(s.alb+.05)*${C('#ff241c')}*red*1.25;}`,
     shade: `vec3 shade(P p,inout S s){
- if(p.m==M_WATER){vec2 sh=shore(p.w.xz);vec2 d=s.n.xz;vec2 q=across(p.w.xz);
+ if(p.m==M_WATER){vec2 sh=shore(p.w.xz);vec2 d=s.n.xz;vec2 q=camQ(p.w.xz);
   float a=nz(q*vec2(.11,.19)+2.),b=nz2(q*vec2(.30,.75)+uTime*.02),st=nz(q*vec2(1.1,5.)+a*3.);
   vec3 c=mix(${C('#2a3656')},${C('#36486b')},sat(a*1.4-.25+b*.3));c*=.93+.14*st;c=mix(c,${C('#3a6286')},smoothstep(7.,.3,sh.y)*smoothstep(.42,.66,a*.55+b*.5)*.85);
   c*=mix(.50,1.,p.sh);vec3 m=mirror(d*vec2(.10,.20));float red=sat(m.r*1.5-m.b*2.2);float ms=smoothstep(.012,.05,distance(m,${C('#2d3a5b')}));c=mix(c,c*.20+m*vec3(.20,.21,.26),ms*.95*mix(.55,1.,smoothstep(.2,.6,b+.12)));c+=vec3(1.,.10,.13)*m.r*red*1.5;

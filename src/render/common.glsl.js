@@ -1,6 +1,6 @@
 // Shared GLSL. Hash and noise cores come from github.com/gokayfem/shader-skills (MIT); the material recipes in
 // src/styles lean on studies in github.com/gokayfem/glsl-studies (knit, felt, celadon crackle, opal, verdigris, lava, washes).
-export const MAT = { WALL: 0, TRIM: 1, ROOF: 2, WOOD: 3, METAL: 4, ROCK: 5, GROUND: 6, PATH: 7, LEAF: 8, TRUNK: 9, FLOWER: 10, GLASS: 11, WATER: 12, HILL: 13, FAR: 14, CLOTH: 15, GLOW: 16, A: 17, B: 18, C: 19, D: 20, E: 21, F: 22, G: 23, H: 24, FIBER: 25 };
+export const MAT = { WALL: 0, TRIM: 1, ROOF: 2, WOOD: 3, METAL: 4, ROCK: 5, GROUND: 6, PATH: 7, LEAF: 8, TRUNK: 9, FLOWER: 10, GLASS: 11, WATER: 12, HILL: 13, FAR: 14, CLOTH: 15, GLOW: 16, A: 17, B: 18, C: 19, D: 20, E: 21, F: 22, G: 23, H: 24, FIBER: 25, I: 26, J: 27, K: 28, Q: 29, FX: 30 };
 export const matDefs = Object.entries(MAT).map(([k, v]) => `#define M_${k} ${v}`).join('\n');
 
 /** sRGB hex -> linear GLSL vec3 literal. */
@@ -80,10 +80,14 @@ void main(){
   else{float g=sin(uTime*1.3+w.x*.35+w.z*.2)*.6+sin(uTime*2.7+w.x*1.1+w.y)*.25+sin(uTime*5.1+w.z*3.+w.y*2.)*.08;w.xyz+=vec3(g,g*g*-.2,g*.6)*sw;}
  }
  STYLE_VERT_BODY
+#ifndef DEPTH
+ // sprites: aLoc.xy is the corner (-1..1), aLoc.z the half size; they turn to face the viewer
+ if(vM==M_FX){vec3 r=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]),u=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);w.xyz+=(r*vL.x+u*vL.y)*vL.z;n=normalize(cross(r,u));}
+#endif
  if(uPop<1.){float t=uPop;float e=1.+pow(1.-t,3.)*sin(t*9.)*.35;float k=smoothstep(0.,.35,t)*e;w.xyz=uPopC+(w.xyz-uPopC)*vec3(mix(.86,1.,k),k,mix(.86,1.,k));}
  vW=w.xyz;vN=n;vClip=dot(w,uClip);
 #ifdef DEPTH
- gl_Position=uLightVP*w;
+ gl_Position=uLightVP*w;if(vM==M_FX)gl_Position=vec4(0.,0.,9.,1.);
 #else
  vec4 v=viewMatrix*w;vV0=v.xyz;gl_Position=projectionMatrix*v;
 #endif
@@ -108,6 +112,23 @@ float toHz(){return (uView.y-gl_FragCoord.y/uRes.y)*uView.z;}
 export const SKYQ = /* glsl */`
 #define SKYR 15.278875
 vec2 skyQ(vec2 uv){vec2 q=(uv-vec2(.5,uView.y))*uView.z*vec2(uView.w,1.);q.x-=uView.x*SKYR;return q;}
+// Patterns on the water and the far ground are laid out for one view angle, then carried along while the camera turns: with the
+// island near it, with the painted sky at the horizon (see anchor() below). gAz is the angle they were laid out for, gDW how far
+// the pattern under this pixel has been carried. With the camera at rest gAz is the view angle and gDW is zero.
+float gAz=0.;vec2 gDW=vec2(0.);
+/// ground to picture for patterns: x to the right, y towards the viewer. Strokes laid out in it stay level at every angle
+vec2 camQ(vec2 w){w+=gDW;float c=cos(gAz),s=sin(gAz);return vec2(w.x*c-w.y*s,w.x*s+w.y*c);}
+/// the way back: picture to ground
+vec2 uncamQ(vec2 q){float c=cos(gAz),s=sin(gAz);return vec2(q.x*c+q.y*s,q.y*c-q.x*s)-gDW;}
+uniform vec4 uHz; // distance to the horizon, pivot x z, view angle counted on past full turns
+/// picture coordinates of the ground for things as far away as the sky: they only slide sideways as the view turns
+vec2 panQ(vec2 w){float c=cos(uView.x),s=sin(uView.x);return vec2(w.x*c-w.y*s-(uHz.w+.7853982)*SKYR,w.x*s+w.y*c);}
+/// x of a light lane on the water, in picture units of the front view: lanes stand under the sky and come round every w units (96: one turn)
+float laneX(float w){float x=(gl_FragCoord.x/uRes.x-.5)*uView.z*uView.w-(uView.x+.7853982)*SKYR+.495;return x-w*floor(x/w+.5);}
+/// the page itself: stays put on screen whatever the angle
+vec2 pageQ(vec2 w){float c=cos(uView.x),s=sin(uView.x);return vec2(w.x*c-w.y*s,w.x*s+w.y*c);}
+/// ground coordinates for patterns that lie on the ground itself
+vec2 landQ(vec2 w){return w+gDW;}
 `;
 export const FRAG_SKYFN = /* glsl */`
 vec3 envMap(vec3 d,float lod){vec2 u=vec2(atan(d.x,-d.z)/TAU+.5,sat(asin(clamp(d.y,-1.,1.))/PI+.5));return textureLod(tEnv,u,lod).rgb;}
@@ -143,25 +164,55 @@ float cutout(int m,vec3 l,float t){return 1.;}
 `;
 export const FRAG_MAIN = /* glsl */`
 layout(location=0) out vec4 oC;layout(location=1) out vec4 oN;layout(location=2) out vec4 oI;
-void main(){
- if(vClip<0.)discard;if(vM==M_WATER&&gl_FragCoord.y/uRes.y>uView.y)discard;
- P p;p.w=vW;p.l=vL;p.front=gl_FrontFacing!=(uPassKind==1);p.gn=normalize(vN)*(p.front?1.:-1.);p.m=vM;p.tint=vD.y;p.aux=vD.z;
- vec3 tc=uCam-vW;p.dist=length(tc);p.V=tc/p.dist;p.rd=-p.V;p.px=p.dist*uPx;
- if(cutout(vM,vL,vD.y)<0.)discard;
- S s;s.alb=vec3(.7);s.n=p.gn;s.emi=vec3(0);s.spec=vec3(.04);s.h=0.;s.hs=1.;s.rough=.8;s.metal=0.;s.ao=1.;s.sss=0.;s.sheen=0.;s.coat=0.;s.irid=0.;s.alpha=1.;s.ink=1.;s.env=1.;
- p.sh=uFrame==1||uPassKind==1&&vM==M_HILL?1.:shadow(vW,p.gn);
+#ifndef ANCHORED
+#define ANCHORED vM==M_WATER
+#endif
+uniform vec4 uAnch[2];uniform float uFade; // angle, pivot x z
+/// where the pattern under this pixel lay when it was laid out: turned rigidly near the island, slid sideways like the sky at the horizon
+void anchor(vec4 a){
+ float t=uView.x-a.x;t-=TAU*floor(t/TAU+.5);gAz=a.x;gDW=vec2(0.);if(abs(t)+length(uHz.yz-a.yz)<1e-5)return;
+ float c=cos(uView.x),s=sin(uView.x);vec2 r=vW.xz-uHz.yz,q=vec2(r.x*c-r.y*s,r.x*s+r.y*c);
+ float k=smoothstep(0.,max(4.5,abs(q.x)*.42),uHz.x+q.y);q.x-=t*SKYR;c=cos(a.x);s=sin(a.x);
+ gDW=(vec2(q.x*c+q.y*s,q.y*c-q.x*s)+a.yz-vW.xz)*(1.-k);}
+vec3 lit(P p,out S s){
+ s.alb=vec3(.7);s.n=p.gn;s.emi=vec3(0);s.spec=vec3(.04);s.h=0.;s.hs=1.;s.rough=.8;s.metal=0.;s.ao=1.;s.sss=0.;s.sheen=0.;s.coat=0.;s.irid=0.;s.alpha=1.;s.ink=1.;s.env=1.;
  surface(p,s);
+#ifndef GLASSPASS
  if(s.alpha<.5)discard;
+#endif
  s.n=bumpN(s.n,vW,s.h,s.hs);
  s.ao*=1.-.55*sat(p.aux)*step(float(vM),1.5);
  vec3 c=shade(p,s);
- c=haze(c,p);
+ return max(haze(c,p),0.);}
+void main(){
+ if(vClip<0.)discard;
+#ifndef GLASSPASS
+ if(vM==M_WATER&&gl_FragCoord.y/uRes.y>uView.y)discard;
+#endif
+ P p;p.w=vW;p.l=vL;p.front=gl_FrontFacing!=(uPassKind==1);p.gn=normalize(vN)*(p.front?1.:-1.);p.m=vM;p.tint=vD.y;p.aux=vD.z;
+ vec3 tc=uCam-vW;p.dist=length(tc);p.V=tc/p.dist;p.rd=-p.V;p.px=p.dist*uPx;
+ if(cutout(vM,vL,vD.y)<0.)discard;
+ p.sh=uFrame==1||uPassKind==1&&vM==M_HILL?1.:shadow(vW,p.gn);
+ S s;gAz=uView.x;gDW=vec2(0.);if(ANCHORED)anchor(uAnch[0]);
+ vec3 c=lit(p,s);
+#ifndef GLASSPASS
+ // while the camera turns, a fresh layout for the new angle fades in, patch by patch
+ if(uFade>0.&&(ANCHORED)){S s2;anchor(uAnch[1]);vec3 c2=lit(p,s2);float k=smoothstep(0.,1.,uFade*1.7-.7*nz(vW.xz*.22+3.));c=mix(c,c2,k);s.n=normalize(mix(s.n,s2.n,k));s.ink=mix(s.ink,s2.ink,k);}
+#endif
  float z=-vV0.z;
  if(uGhost>0.){float f=uGhostR>0.?smoothstep(uGhostR,uGhostR*.55,distance(vW,uGhostC)):1.;float fr=pow(1.-sat(dot(p.gn,p.V)),2.);float sw=.5+.5*sin(uTime*4.-vW.y*1.6);
   vec3 g=uAccent;c=mix(c,mix(c,g*(luma(c)*1.6+.12),.42)+g*(fr*.8+.10+.12*sw),f*min(uGhost,1.));}
  if(uGhost<0.){float d=hash12(floor(gl_FragCoord.xy/2.));if(d<.45+.12*sin(uTime*5.))discard;c=mix(c,uAccent*(luma(c)+.25),.65);}
+#ifdef GLASSPASS
+ // c is the light added in front, alpha how much of what lies behind is held back; normals and ids stay as they were
+ oC=vec4(max(c,0.),uGhost>0.?max(sat(s.alpha),.22):sat(s.alpha));oN=vec4(0);oI=vec4(0);return;
+#endif
  oC=vec4(max(c,0.),s.ink);oN=vec4(normalize(mat3(uVM)*s.n),z-uFocus);oI=vec4(float(vM)/32.,fract(p.tint*.97+.01),uGhost>0.?1.:0.,vM==M_WATER?1.:uFrame==1?.5:0.);
 }`;
 export const DEPTH_FRAG = /* glsl */`precision highp float;precision highp int;in vec3 vL;in vec4 vD;flat in int vM;in float vClip;out vec4 o;
 DEFAULTS
-void main(){if(vM==M_WATER)discard;if(cutout(vM,vL,vD.y)<0.)discard;o=vec4(1);}`;
+void main(){if(vM==M_WATER)discard;
+#ifdef GLASS_IDS
+ if((GLASS_IDS)&&(int(gl_FragCoord.x)&1)+(int(gl_FragCoord.y)&1)>0)discard; // see-through parts cast a quarter shadow
+#endif
+if(cutout(vM,vL,vD.y)<0.)discard;o=vec4(1);}`;

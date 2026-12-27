@@ -35,10 +35,10 @@ function breaker(g, H, W, R, m = 1, tail = 1) {
 
 /** Breakers are modelled once per variant and then stamped, so a whole sea costs little more than a few of them. */
 const MOULDS = new Map();
-function wave(g, h, k, m, dt) {
+function wave(g, h, k, m, dt, foot) { // foot: [where it stands, packed; minus how large it may be when turned]
   const H0 = h > 1.3 ? 2.2 : 1, id = `${H0}/${k}/${m}`; let t = MOULDS.get(id);
   if (!t) { t = new g.constructor(); const R = rng(k * 37 + (m < 0 ? 5 : 11) + H0 * 100); breaker(t, H0, [1.0, 1.12, .94][k], R, m, [1, .84, 1.14][k]); MOULDS.set(id, t); }
-  g.with({ s: h / H0 }, q => { const P = t.P.a, N = t.N.a, L = t.L.a, D = t.D.a, b = q.count; for (let i = 0; i < t.count; i++) { const a = i * 3, d = i * 4; q.set(D[d], (D[d + 1] + dt) % 1, D[d + 2]); q.v([P[a], P[a + 1], P[a + 2]], [N[a], N[a + 1], N[a + 2]], [L[a], L[a + 1], L[a + 2]]); } for (let i = 0; i < t.I.length; i += 3) q.tri(b + t.I[i], b + t.I[i + 1], b + t.I[i + 2]); });
+  g.with({ s: h / H0 }, q => { const P = t.P.a, N = t.N.a, L = t.L.a, D = t.D.a, b = q.count; for (let i = 0; i < t.count; i++) { const a = i * 3, d = i * 4; q.set(D[d], (D[d + 1] + dt) % 1, foot[0], foot[1]); q.v([P[a], P[a + 1], P[a + 2]], [N[a], N[a + 1], N[a + 2]], [L[a], L[a + 1], L[a + 2]]); } for (let i = 0; i < t.I.length; i += 3) q.tri(b + t.I[i], b + t.I[i + 1], b + t.I[i + 2]); });
 }
 
 /** Row j of the sea: how far the crest line at a (along the view's width) sits from the viewer. */
@@ -116,7 +116,7 @@ export default defineStyle({
     // the sea: groups of breakers in loose rows with open water between them, and small curls close to the island
     envLocal: true,
     env(g, c) {
-      const { land } = c, W = (a, b) => [(a + b) * .7071, (a - b) * .7071], D = (a, b) => land.d(...W(a, b)), put = (a, b, h, R, m) => { const [x, z] = W(a, b); g.with({ p: [x, land.water, z], r: [0, -PI / 4 + R.range(-.16, .16), 0] }, q => wave(q, h, Math.floor(R() * 3), m, R())); };
+      const { land } = c, W = (a, b) => [(a + b) * .7071, (a - b) * .7071], D = (a, b) => land.d(...W(a, b)), put = (a, b, h, R, m) => { const [x, z] = W(a, b); g.with({ p: [x, land.water, z], r: [0, -PI / 4 + R.range(-.16, .16), 0] }, q => wave(q, h, Math.floor(R() * 3), m, R(), [Math.floor((x + 128) * 8) + (z + 128) / 512, -clamp((land.d(x, z) - .5) / (2 * h), .3, 1)])); };
       const fits = (a, b, h, m, k) => [[-1.8, .1], [-.8, .9], [.2, 0], [.6, 1], [2, .6], [0, -.7]].every(([x, z]) => D(a + m * x * h, b - z * h) > k);
       for (let j = -5; j <= 5; j++) { const R = rng(j * 131 + 911); let a = -33 + R() * 5; while (a < 33) {
         const n = 1 + (R() < .72) + (R() < .3), big = R.range(1.9, 2.7), left = R() < .16; for (let i = 0; i < n; i++) { const h = big * [1, .72, .86][(i + (R() < .4)) % 3], m = left && !i ? -1 : 1, b = crest(j, a) + (i % 2 ? -.9 : .2) + R.range(-.3, .3); if (Math.hypot(a, b) < 31) for (const k of [1, .72]) if (fits(a, b, h * k, m, h * k > 1.2 ? 2.0 : 1.4)) { put(a, b, h * k, R, m); break; } a += h * R.range(2.3, 2.9); }
@@ -125,6 +125,9 @@ export default defineStyle({
     },
   },
   glsl: {
+    vertDecl: 'uniform vec4 uView;',
+    // a painted breaker only works from the front, so each one swings round on its foot to face the reader
+    vert: 'if(aDat.w<0.){vec3 ft=vec3(floor(aDat.z)/8.-128.,uWater,fract(aDat.z)*512.-128.),r=w.xyz-ft;float a=uView.x+.7853982,c=cos(a),s=sin(a);r*=mix(1.,-aDat.w,smoothstep(0.,.5,abs(sin(a*.5))));w.xyz=ft+vec3(r.x*c+r.z*s,r.y,r.z*c-r.x*s);n=vec3(n.x*c+n.z*s,n.y,n.z*c-n.x*s);}',
     lib: LIB + SKYLIB + `
 float sn(vec2 p){return textureLod(tNoise,p*.0625,2.6).r;} float sn2(vec2 p){return textureLod(tNoise,p*.0625+vec2(.37,.61),2.6).g;}
 vec2 w_(vec2 z){return z+vec2(.6,-.4);}
@@ -196,7 +199,7 @@ void surface(P p,inout S s){vec3 w=p.w;s.rough=.42;s.coat=1.;s.spec=vec3(.04);s.
  else if(p.m==M_LEAF){s.alb=mix(${C('#33498c')},${C('#6f88bf')},p.tint);}
  else if(p.m==M_METAL){s.alb=${C('#d29340')};s.metal=.85;s.rough=.28+.12*nz3(w*5.,p.gn);s.coat=.3;s.sss=0.;s.alb*=.85+.3*nz3(w*2.,p.gn);}
  else if(p.m==M_GLASS){s.alb=${C('#1c2648')}*.6;s.coat=.2;}
- else if(p.m==M_WATER){vec2 sh=shore(w.xz);vec2 z=across(w.xz);vec2 a=vec2(sn(z*vec2(.12,.17)),sn2(z*vec2(.12,.17)+3.))-.5;float near=smoothstep(3.6,.4,sh.y);
+ else if(p.m==M_WATER){vec2 sh=shore(w.xz);vec2 z=camQ(w.xz);vec2 a=vec2(sn(z*vec2(.12,.17)),sn2(z*vec2(.12,.17)+3.))-.5;float near=smoothstep(3.6,.4,sh.y);
   // brush lines follow the rows of curls, and ring the island close in
   float jr=-z.y/6.6,cr=sin(z.x*.26+jr*2.1)+.35*sin(z.x*.61+jr*4.7);float f=mix(z.y*.42+cr*.42+a.x*2.6+a.y*1.0,sh.y*.62+a.x*.9,near);
   float l=sn(vec2(f*3.0,z.x*.05+a.y))*.62+sn2(vec2(f*mix(6.5,3.6,near),z.x*.10+a.x))*.38;float big=sn(z*vec2(.10,.2)+20.)*.7+sn2(z*vec2(.25,.5))*.3;float busy=smoothstep(.60,.42,big)*.8+.2;

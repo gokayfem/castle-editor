@@ -171,9 +171,9 @@ void surface(P p,inout S s){vec3 w=p.w;s.rough=.55;s.sss=.45;s.coat=.25;float cs
 }`,
     shade: `vec3 shade(P p,inout S s){vec3 w=p.w;if(p.m==M_E){float f=1.-sat(dot(p.gn,p.V));vec3 c=mix(${C('#3a93a6')},${C('#e9fbfb')},smoothstep(.55,.95,f)*.85);c+=vec3(1.)*smoothstep(.93,.98,dot(reflect(-p.V,p.gn),normalize(vec3(-.5,.8,.1))))*1.2;return c;}
  if(p.m!=M_WATER)return shadeBase(p,s);
- vec2 z=across(w.xz);vec2 sh=shore(w.xz);vec2 e=vec2(lo(w.xz*1.3+uTime*.10),lo(w.zx*1.3-uTime*.09+7.))-.5;vec2 e2=vec2(nz(w.xz*2.1+uTime*.13),nz2(w.zx*2.1-uTime*.12))-.5;
+ vec2 z=camQ(w.xz);vec2 sh=shore(w.xz);vec2 e=vec2(lo(w.xz*1.3+uTime*.10),lo(w.zx*1.3-uTime*.09+7.))-.5;vec2 e2=vec2(nz(w.xz*2.1+uTime*.13),nz2(w.zx*2.1-uTime*.12))-.5;
  // sandy floor seen through the water, with refraction wobble and sun nets
- vec2 f=w.xz+p.rd.xz/max(-p.rd.y,.25)*2.6+e*.9;float n=lo(f*.42),m=lo(f*1.3)*.6+nz2(f*1.7)*.4;vec3 c=mix(${C('#2a7f8b')},${C('#5fb0b4')},smoothstep(.36,.68,n));float sun=smoothstep(.0,.15,lo(z*vec2(.115,.17)+vec2(13.,5.))-.47+.09*smoothstep(2.5,6.5,sh.y));vec2 zf=across(f-e*.5);c=mix(${C('#1a5866')},c,.22+.78*sun);float net=suncells(zf,p.px)*sun*smoothstep(.12,.03,p.px);c+=${C('#d2f7ea')}*net*.62;
+ vec2 f=w.xz+p.rd.xz/max(-p.rd.y,.25)*2.6+e*.9;float n=lo(f*.42),m=lo(f*1.3)*.6+nz2(f*1.7)*.4;vec3 c=mix(${C('#2a7f8b')},${C('#5fb0b4')},smoothstep(.36,.68,n));float sun=smoothstep(.0,.15,lo(z*vec2(.115,.17)+vec2(13.,5.))-.47+.09*smoothstep(2.5,6.5,sh.y));vec2 zf=camQ(f-e*.5);c=mix(${C('#1a5866')},c,.22+.78*sun);float net=suncells(zf,p.px)*sun*smoothstep(.12,.03,p.px);c+=${C('#d2f7ea')}*net*.62;
  float reef=smoothstep(.54,.64,lo(f*.36+40.)*.8+m*.2);c=mix(c,mix(${C('#1b444f')},${C('#567f7a')},smoothstep(.42,.70,m))+${C('#a8ded2')}*net*.22,reef*.82);
  // deep shade in front of the castle
  vec2 sd=shoreDir(w.xz);float fr=dot(sd,normalize(vec2(.12,1.)));float deep=smoothstep(9.5,3.,sh.y+(n-.5)*4.)*smoothstep(-.55,.35,fr);deep=max(deep,(1.-p.sh)*.8);deep=max(deep,smoothstep(2.6,.1,sh.y)*.8);c=mix(c,${C('#142c3a')},deep*.92);
@@ -182,7 +182,7 @@ void surface(P p,inout S s){vec3 w=p.w;s.rough=.55;s.sss=.45;s.coat=.25;float cs
  c+=vec3(1.)*smoothstep(.60,.72,nz(vec2(z.x*.9,z.y*2.6)+uTime*.1)*.6+nz2(vec2(z.x*2.,z.y*6.))*.4)*.10*(1.-deep);
  float rp=0.;for(int i=0;i<4;i++){float k=float(i);rp+=smoothstep(.045+p.px,.0,abs(sh.y-(.18+k*.30+.07*sin(z.x*1.3+k*2.)+.12*e.x)))*smoothstep(.40,.62,lo(w.xz*.7+k*11.+uTime*.03))*(1.-k*.2);}c+=${C('#bfe9ea')}*rp*.22;c=mix(c,${C('#9fd5d6')},smoothstep(.12,.0,sh.x)*.35);
  return c;}`,
-    haze: `vec3 haze(vec3 c,P p){vec2 z=across(p.w.xz);if(p.m==M_WATER||p.m==M_HILL){float h=toHz();float far=smoothstep(9.5,1.,h);vec3 t=openc(gl_FragCoord.xy/uRes);if(p.m==M_HILL){c=mix(c,${C('#2b7687')},.22);c=mix(c,${C('#2c8a98')},smoothstep(.5,-.1,p.w.y-uWater)*.45);}return mix(c,t,far*(p.m==M_HILL?.55:1.));}return mix(c,${C('#3a93a6')},.03+.10*smoothstep(-.5,-2.3,p.w.y));}`,
+    haze: `vec3 haze(vec3 c,P p){vec2 z=camQ(p.w.xz);if(p.m==M_WATER||p.m==M_HILL){float h=toHz();float far=smoothstep(9.5,1.,h);vec3 t=openc(gl_FragCoord.xy/uRes);if(p.m==M_HILL){c=mix(c,${C('#2b7687')},.22);c=mix(c,${C('#2c8a98')},smoothstep(.5,-.1,p.w.y-uWater)*.45);}return mix(c,t,far*(p.m==M_HILL?.55:1.));}return mix(c,${C('#3a93a6')},.03+.10*smoothstep(-.5,-2.3,p.w.y));}`,
     finish: EDGE + `vec3 finish(vec2 uv){vec3 c=sample_(uv);float asp=uRes.x/uRes.y;vec2 q=vec2((uv.x-.5)*asp,uv.y);int id=idAt(uv);bool bg=isSky(uv)||id==M_WATER||id==M_HILL;
  // light shafts from the bright window
  vec2 o=q-vec2(-.30,1.22);float a=atan(o.x,-o.y),r=length(o);float s=textureLod(tNoise,vec2(a*8.+uTime*.05,.5)*.0625,2.).r*.6+textureLod(tNoise,vec2(a*19.-uTime*.07,3.)*.0625,1.5).g*.4;s=smoothstep(.40,.72,s);float m=smoothstep(.62,.05,abs(a-.12))*smoothstep(.20,.42,r)*smoothstep(1.02,.45,r);c+=vec3(.74,.88,.86)*s*m*(bg?.13:.05);c+=vec3(.40,.52,.50)*m*(bg?.10:.02);

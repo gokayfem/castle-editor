@@ -21,4 +21,4 @@ if os.path.exists(sys.argv[2]) and sys.argv[4]!='1':
   W=Image.new('RGB',(a.size[0]+b.size[0],a.size[1]));W.paste(b,(0,0));W.paste(a,(b.size[0],0));W.save(sys.argv[1].replace('.png','_cmp.jpg'),quality=90)
 `, f, ref, A.crop || '', A.nocmp ? '1' : '0']);
 }
-if (errs.length) console.log([...new Set(errs)].slice(0, 6).join('\n')); await b.close();
+if (errs.length) console.log([...new Set(errs)].slice(0, 6).join('\n')); await Promise.race([b.close(), new Promise(r => setTimeout(r, 4000))]); process.exit();

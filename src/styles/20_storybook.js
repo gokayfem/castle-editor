@@ -21,7 +21,7 @@ function turret(g, r, h) { g.set(M.TRIM, .6); g.lathe([[.02, -h * .5], [r * .8, 
 
 export default defineStyle({
   id: 'storybook', n: 20, name: 'Storybook gouache', blurb: 'Warm gouache light, blue slate cones, white roses and big soft clouds over a painted sea.', accent: '#ffb347', chrome: { bg: '#f4e6cf', ink: '#33424e', hi: '#2f6e9c' },
-  horizon: 15.6,
+  horizon: 15.8,
   sun: { az: -133, el: 35, color: '#ffe3b8', int: 1, soft: .0014 }, amb: { sky: '#ffffff', gnd: '#ffffff', k: 1 }, exposure: 1.0, tone: 'none',
   post: { ao: { r: 1.0, k: .95, tint: '#43304a' }, mirror: true, paint: { r: 1.6, stretch: 1.4, sharp: 260 }, bloom: .12, bloomTh: .85, rays: null },
   land: { rough: .16, dome: .12 },
@@ -112,7 +112,7 @@ void surface(P p,inout S s){vec3 w=p.w;float n=nz3(w*1.3,p.gn),m=nz3(w*4.3+7.,p.
  else if(p.m==M_GLOW){s.alb=${C('#e8b548')};}
  else if(p.m==M_TRUNK){s.alb=${C('#8a6448')};}
  else if(p.m==M_GLASS){s.alb=${C('#5a4038')};}
- else if(p.m==M_WATER){vec2 q=camQ(w.xz),qa=across(w.xz),sh=shore(w.xz);float hz=toHz();float br=nz(q*vec2(.34,.95)+vec2(uTime*.02,0.))*.6+nz2(q*vec2(.95,2.7)-uTime*.02)*.4;
+ else if(p.m==M_WATER){vec2 q=camQ(w.xz),qa=q,sh=shore(w.xz);float hz=toHz();float br=nz(q*vec2(.34,.95)+vec2(uTime*.02,0.))*.6+nz2(q*vec2(.95,2.7)-uTime*.02)*.4;
   vec3 c=mix(${C('#b9cdd3')},${C('#8fb3c4')},smoothstep(0.,1.8,hz));c=mix(c,${C('#6c9fb0')},smoothstep(1.4,4.8,hz));c=mix(c,${C('#4a8494')},smoothstep(3.6,7.5,hz));c=mix(c,${C('#3a687c')},smoothstep(8.,14.,hz));
   c=mix(c,c*vec3(.86,.97,1.10),smoothstep(-2.,10.,q.x)*smoothstep(9.,1.,hz)*.8);
   float tq=smoothstep(.42,.60,nz(qa*vec2(.13,.24)+vec2(4.3,1.7))*.62+.30*smoothstep(6.5,.5,sh.y)+.09)*smoothstep(2.5,6.5,hz);c=mix(c,mix(${C('#50898c')},${C('#6cab9f')},smoothstep(.42,.62,br)),tq*.84);

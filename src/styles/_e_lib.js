@@ -63,7 +63,6 @@ export function blossom(g, p, r, R, o = {}) { const n = o.n ?? Math.round(46 * (
 /** GLSL for painted backdrops. x is skyQ().x (96 units to a full turn), so every pattern here joins up after 96 units. */
 export const SKYKIT = /* glsl */`
 /// across() for any camera angle: x runs screen right, y towards the viewer. Strokes on the water stay level while the view turns
-vec2 camQ(vec2 w){float c=cos(uView.x),s=sin(uView.x);return vec2(w.x*c-w.y*s,w.x*s+w.y*c);}
 /// 0 while the horizon only grazes the top of the frame (open sea there), 1 once there is room for a backdrop
 float skyIn(){return smoothstep(.965,.915,uView.y);}
 float wrp(float x,float P){return x-P*floor(x/P+.5);}

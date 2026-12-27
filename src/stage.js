@@ -17,15 +17,15 @@ export class Stage {
   cacheOf(id) { let c = this.caches.get(id); if (!c) { this.caches.set(id, c = new Map()); if (this.caches.size > 3) for (const [k, v] of this.caches) { if (k === id || k === this.st?.id) continue; for (const g of v.values()) g.dispose(); this.caches.delete(k); break; } } return c; }
   setStyle(st) { for (const m of [...this.live.values(), ...this.ghost.values(), ...this.chips.map(c => c.m)]) m.parent?.remove(m); this.live.clear(); this.ghost.clear(); this.chips = []; this.st = st; this.geo = this.cacheOf(st.id); this.stone = null; this.e.water = null; this.e.setStyle(st); }
   plan(state) { return planFor(this.st, state); }
-  store(cache, key, a) { if (cache.has(key)) return cache.get(key); const g = new THREE.BufferGeometry(); for (const [k, n] of [['position', 3], ['normal', 3], ['aLoc', 3], ['aDat', 4]]) g.setAttribute(k, new THREE.BufferAttribute(a[k], n)); g.setIndex(new THREE.BufferAttribute(a.index, 1)); g.computeBoundingSphere(); cache.set(key, g); return g; }
+  store(cache, key, a) { if (cache.has(key)) return cache.get(key); const g = new THREE.BufferGeometry(); for (const [k, n] of [['position', 3], ['normal', 3], ['aLoc', 3], ['aDat', 4]]) g.setAttribute(k, new THREE.BufferAttribute(a[k], n)); g.setIndex(new THREE.BufferAttribute(a.index, 1)); if (a.solid !== undefined) { const n = a.index.length; g.addGroup(0, a.solid, 0); g.addGroup(a.solid, n - a.solid, 1); g.addGroup(a.solid, n - a.solid, 2); } g.computeBoundingSphere(); cache.set(key, g); return g; }
   /** Geometry now, building on this thread if it has to. */
-  now(p) { return this.geo.get(p.key) || this.store(this.geo, p.key, buildArrays(p)); }
+  now(p) { return this.geo.get(p.key) || this.store(this.geo, p.key, buildArrays(p, this.st)); }
   prune() { if (this.geo.size < 120) return; const used = new Set([...this.live.values(), ...this.ghost.values()].map(m => m.geometry)); for (const [k, g] of this.geo) { if (used.has(g)) continue; g.dispose(); this.geo.delete(k); if (this.geo.size < 80) break; } }
   arrived(m, j) { if (m.error) console.warn(m.error); const c = this.cacheOf(m.style); for (const [k, a] of m.out) this.store(c, k, a); j.then?.(m); }
   /** Build every part of `state` for another style in the background. */
   prepare(st, state) { const c = this.cacheOf(st.id), P = partsOf(st, planFor(st, state)).filter(p => !c.has(p.key)); if (!P.length || !this.async) return Promise.resolve(); const run = (w, keys) => keys.length ? new Promise(r => { const go = () => w.busy ? setTimeout(go, 15) : w.send({ job: ++this.jobs, style: st.id, state, keys, then: r }); go(); }) : null; return Promise.all([run(this.fast, P.filter(p => !p.slow).map(p => p.key)), run(this.slow, P.filter(p => p.slow).map(p => p.key))]); }
 
-  make(p, o) { const m = this.e.mesh(this.now(p), { shadow: !p.water, shore: p.shore, noCull: p.env, ...o }); m.matrixAutoUpdate = false; m.matrix.copy(p.m); m.matrixWorldNeedsUpdate = true; m.userData.part = p; (p.env ? this.e.env : this.e.castle).add(m); return m; }
+  make(p, o) { const m = this.e.mesh(this.now(p), { shadow: !p.water && !p.spin, shore: p.shore, noCull: p.env, ...o }); m.matrixAutoUpdate = false; m.matrix.copy(p.m); m.matrixWorldNeedsUpdate = true; m.userData.part = p; (p.env ? this.e.env : this.e.castle).add(m); return m; }
   drop(map, k) { const m = map.get(k); m.parent.remove(m); map.delete(k); return m.userData.part.shore; }
   /** Make `state` the live castle. Land may follow a few frames later; the old island stays until it does. */
   set(state, anim = false) {
@@ -41,7 +41,7 @@ export class Stage {
     this.water(); if (shore || !this.settled) this.settle(plan); this.e.shadowDirty = true; this.prune(); if (this.lit?.length) this.mark(this.lit); return plan;
   }
   water() { for (const m of [...this.live.values(), ...this.ghost.values()]) if (m.userData.part.water && m.visible) this.e.water = m; }
-  settle(plan) { this.settled = true; const [a, b, c, d] = plan.land.bounds(1.5), key = [a, b, c, d].map(f2).join(); if (key !== this.bk) { this.bk = key; this.e.setBounds((a + c) / 2, (b + d) / 2, Math.hypot(c - a, d - b) / 2 + 1); } this.e.shadowDirty = true; this.e.shoreDirty = plan.land.water; }
+  settle(plan) { this.settled = true; const [a, b, c, d] = plan.land.bounds(1.5), key = [a, b, c, d].map(f2).join(); if (key !== this.bk) { this.bk = key; this.e.setBounds((a + c) / 2, (b + d) / 2, Math.hypot(c - a, d - b) / 2 + 1, plan.land.discs()); } this.e.shadowDirty = true; this.e.shoreDirty = plan.land.water; }
 
   /** Show a fit result. Resolves in place as geometry arrives: masonry first, then the land it needs. */
   preview(f) {
@@ -71,7 +71,10 @@ export class Stage {
     if (!f.at) return; if (!this.stone) { const a = buildArrays({ build: g => { g.set(0, .5); g.stone(.13, .1, .12, { seed: 4 }); } }); this.stone = this.store(new Map(), 's', a); } const n = f.nrm || [0, 1, 0];
     for (let i = 0; i < 22; i++) { const m = this.e.mesh(this.stone, { shadow: true }), r = () => Math.random() - .5, s = .45 + Math.random() * 1.1, q = f.sz ? f.sz * .5 : .8; m.scale.setScalar(s); m.position.set(f.at[0] + r() * q * 1.3 + n[0] * .25, f.at[1] + r() * q * 1.6, f.at[2] + r() * q * 1.3 + n[2] * .25); const v = 1.6 + Math.random() * 2.4; this.e.castle.add(m); this.chips.push({ m, t: 0, v: [n[0] * v + r() * 2, 1.4 + Math.random() * 2.2, n[2] * v + r() * 2], w: [r() * 14, r() * 14], s }); }
   }
+  /** Windmill sails. Their shadow would have to be redrawn every frame, so they cast none. */
+  turn(dt) { if (this.still) return; this.angle = ((this.angle || 0) + dt * .45) % (Math.PI * 2); const r = new THREE.Matrix4().makeRotationZ(-this.angle); for (const M of [this.live, this.ghost]) for (const m of M.values()) { const p = m.userData.part; if (p.spin && m.visible) { m.matrix.multiplyMatrices(p.m, r); m.matrixWorldNeedsUpdate = true; } } }
   tick(dt) {
+    this.turn(dt);
     for (const m of this.live.values()) { const d = m.userData; if (d.pop < 1) { d.pop = Math.min(1, d.pop + dt / .5); this.e.shadowDirty = true; } }
     if (this.chips.length) { this.e.shadowDirty = true; this.chips = this.chips.filter(c => { c.t += dt; c.v[1] -= 13 * dt; const p = c.m.position; p.x += c.v[0] * dt; p.y += c.v[1] * dt; p.z += c.v[2] * dt; c.m.rotation.x += c.w[0] * dt; c.m.rotation.z += c.w[1] * dt; c.m.scale.setScalar(c.s * Math.min(1, (1.1 - c.t) * 3)); if (c.t > 1.05) { c.m.parent?.remove(c.m); return false; } return true; }); }
   }
