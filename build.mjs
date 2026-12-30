@@ -24,4 +24,5 @@ console.log(`${out}/index.html ${(html.length / 1024).toFixed(0)} KB`);
 
 const notices = ['three', '@fontsource/alegreya-sans', '@fontsource-variable/grenze-gotisch']
   .map(pkg => pkg + '\n\n' + readFileSync('node_modules/' + pkg + '/LICENSE', 'utf8'));
+notices.unshift(`Castle editor — original code and documentation\n\nThe editor's MIT license does not cover the supplied castle designs (including Crown Harbour), gallery thumbnails or screenshots. Check for separate reuse terms or ask the rights holder before redistributing or selling these assets. Using the editor does not place your own original designs under MIT.\n\n` + readFileSync('LICENSE', 'utf8'));
 writeFileSync(out + '/licenses.txt', notices.join('\n\n'));

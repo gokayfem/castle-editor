@@ -6,6 +6,11 @@
 
 Pick a part, point at the castle, and the editor works out the fit, previews it, and adds or carves it when you click. One castle, forty styles.
 
+The original editor code, including the procedural modeling tools, and documentation are available under the [MIT License](LICENSE). Each build includes the editor, three.js and font license notices in `licenses.txt`.
+
+> [!WARNING]
+> The editor's MIT license does not cover the supplied castle designs (including Crown Harbour), gallery thumbnails or screenshots. Check for separate reuse terms or ask the rights holder before redistributing or selling these assets. Using the editor does not place your own original designs under MIT.
+
 Choose **Start from → Crown Harbour** to explore the island from the release film. Select a tower to resize it, use Land to reshape the coast, or switch styles to see the same castle in a different setting. Undo returns to your previous castle.
 
 | Tool | Key | Places |
