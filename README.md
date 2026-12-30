@@ -112,3 +112,25 @@ The tools drive an installed Google Chrome.
 ## Credits
 
 Hash and noise functions follow [shader-skills](https://github.com/gokayfem/shader-skills), and several material recipes are adapted from [glsl-studies](https://github.com/gokayfem/glsl-studies). Files that use them say so at the top. Rendering is built on [three.js](https://threejs.org). Type is Grenze Gotisch and Alegreya Sans.
+
+## Citation
+
+If you use this repository in your work, please cite it using the BibTeX below or the [citation metadata](CITATION.cff). Please also cite any third-party work you use.
+
+Repository maintained by [Gökay Aydoğan](https://www.researchgate.net/profile/Goekay-Aydogan-2) at [fal.ai](https://fal.ai) ([ORCID](https://orcid.org/0000-0002-2343-9433) · [gokay@fal.ai](mailto:gokay@fal.ai)).
+
+<details>
+<summary>📚 <i>BibTeX</i></summary>
+
+```bibtex
+@misc{aydogan2026castleeditor,
+  author       = {Gökay Aydoğan},
+  title        = {{Castle editor}},
+  year         = {2026},
+  howpublished = {\url{https://github.com/gokayfem/castle-editor}},
+  note         = {GitHub repository, fal.ai},
+  url          = {https://github.com/gokayfem/castle-editor}
+}
+```
+
+</details>
